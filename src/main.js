@@ -3,7 +3,7 @@ import {loadWorld} from './load.js'
 import {createSky} from './sky.js'
 import {createHero} from './hero.js'
 import {createCranes} from './cranes.js'
-import {landscape} from './landscape.js'
+import {groundMaps,landscape} from './landscape.js'
 import {createFlora} from './flora.js'
 import {createFlight} from './flight.js'
 import {createTrail,createShock} from './trail.js'
@@ -11,22 +11,31 @@ import {initUI} from './ui.js'
 
 const canvas=document.querySelector('#sky'),msg=document.querySelector('#load')
 async function boot(){
+ const assets=loadWorld(q=>msg.textContent='正在铺展山河　'+Math.round(60*q)+'%')
  const {scene,fx,camera,resize,render,prepare}=createPipeline(canvas)
- const world=await loadWorld(q=>msg.textContent='正在铺展山河　'+Math.round(60*q)+'%')
+ // Let image decoders start before the first large synchronous batch.
+ await new Promise(requestAnimationFrame)
+ // Both procedural maps and character meshes are independent of the
+ // downloaded world. Build them while the browser fetches and decodes it.
+ const hero=createHero(),companion=createHero(true),detail=groundMaps()
+ const world=await assets
  msg.textContent='绘制花草与云层　62%'
  await new Promise(requestAnimationFrame)
- const sky=createSky(scene,world),hero=createHero(),companion=createHero(true)
+ const sky=createSky(scene,world)
  scene.add(hero.root,companion.root)
- const land=landscape(scene,world),flora=createFlora(scene,world),cranes=createCranes(scene,world)
+ const land=landscape(scene,world,detail),flora=createFlora(scene,world),cranes=createCranes(scene,world)
  const f=createFlight(world,hero,companion,camera)
  const trail=createTrail(fx),trail2=createTrail(fx,true),shock=createShock(fx)
  const input=initUI(world,f,canvas,resize)
  f.step(0,new Set(),{x:0,y:0})
- await flora.prepare(0,camera,input.pref.quality,ratio=>{
+ // The first planting batch creates the materials needed for compilation.
+ // Queue GPU work while the remaining tiles are being placed on the CPU.
+ const planting=flora.prepare(0,camera,input.pref.quality,ratio=>{
    msg.textContent='铺展远山与林海　'+Math.round(65+30*ratio)+'%'
- })
- msg.textContent='汇聚天光　96%'
- await prepare()
+ }).then(()=>{msg.textContent='汇聚天光　96%'})
+ const shaders=prepare(sky)
+ input.prepareMap()
+ await Promise.all([planting,shaders])
  await new Promise(requestAnimationFrame)
  let last=performance.now(),initial=true,oldWidth=0,oldHeight=0
  function frame(now){
@@ -52,6 +61,7 @@ async function boot(){
      }
      oldWidth=canvas.width;oldHeight=canvas.height
    }
+   flora.preview(input.destination,q)
    input.ui(dt)
    if(initial){
      initial=false;msg.textContent='风起'

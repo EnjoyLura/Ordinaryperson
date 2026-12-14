@@ -86,9 +86,9 @@ void main(){
 const fragment='varying vec3 pigment; void main(){gl_FragColor=vec4(pigment,1.);}'
 
 const tile=10
-function populate(world,i,j){
+function populate(world,i,j,staging){
  const rand=seed(Math.imul(i,0x68201421)^Math.imul(j,0xc2282a03))
- const patch=[]
+ let used=0
  let low=Infinity,high=-Infinity
  for(let k=0;k<121;k++){
    const x=tile*(i+(k%11+rand())/11),z=tile*(j+(Math.floor(k/11)+rand())/11)
@@ -98,18 +98,21 @@ function populate(world,i,j){
    if(slope>.75||rand()<trees*.67)continue
    const local=clamp(.53+.203*Math.sin(x*.764+z*.15)+.137*Math.cos(z*1.181-x*.71)+.091*Math.cos(x*.227+z*.31))
    const height=(.62+.34*local+.372*rand())*(1-ease(.43,.88,slope))*(.54+.46*ease(.25,1.38,y))
-   patch.push(x,y,z,height,rand(),world.shade(x,z)*(1-.37*trees),local,rand())
+   staging[used++]=x;staging[used++]=y;staging[used++]=z;staging[used++]=height
+   staging[used++]=rand();staging[used++]=world.shade(x,z)*(1-.37*trees)
+   staging[used++]=local;staging[used++]=rand()
    low=Math.min(low,y)
    high=Math.max(high,y)
  }
  const box=new T.Box3(new T.Vector3(i*tile-2,low-1,j*tile-2),new T.Vector3((i+1)*tile+2,high+1.62,(j+1)*tile+2))
- return {i,j,box,points:new Float32Array(patch),shown:false}
+ return {i,j,box,points:staging.slice(0,used)}
 }
 
 export function pasture(scene,world,shared){
  const end={value:pastureReach[1]}
  const mat=new T.ShaderMaterial({uniforms:{...shared,pastureEnd:end},side:T.DoubleSide,vertexShader:vertex,fragmentShader:fragment})
  const g=bentGrass(),cells=21
+ const staging=new Float32Array(121*8)
  const instances=new T.InstancedInterleavedBuffer(new Float32Array(cells**2*121*8),8)
  instances.setUsage(T.StreamDrawUsage)
  g.setAttribute('root',new T.InterleavedBufferAttribute(instances,4,0))
@@ -133,8 +136,7 @@ export function pasture(scene,world,shared){
      if(d>bound*bound)continue
      const key=i+','+j
      let patch=cache.get(key)
-     if(!patch){patch=populate(world,i,j);cache.set(key,patch)}
-     patch.shown=false
+     if(!patch){patch=populate(world,i,j,staging);cache.set(key,patch)}
      if(patch.points.length)rows.push(patch)
    }
    for(const [key,t]of cache)if(y>=838||Math.abs(cx-t.i)>steps+1||Math.abs(cz-t.j)>steps+1)cache.delete(key)

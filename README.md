@@ -104,6 +104,21 @@ scripts/revision.mjs 用浏览器检查右键环视、飞行方向、减速、�
 
 默认窗口为 3813 × 1850。可用环境变量 JIANYOU_WIDTH、JIANYOU_HEIGHT 改变测试窗口。要复测线上版本，运行 `node scripts/benchmark.mjs https://enjoylura.github.io/jianyou/`。
 
+### 画面一致性检查
+
+性能调整保留三档原有的渲染尺寸、植被密度和绘制距离、阴影分辨率、体积云步距与时间抗锯齿。山体、湖面、岩层和石桥先写入深度，遮挡关系确定后再计算表面材质。主视角、倒影和阴影视角各自复用可见物体列表。花草按地块分批上传，水花与花瓣只上传新增部分。打开山河图选点时，游戏会提前生成选中位置附近的花草，切换选点会释放上一份预备数据。
+
+对比两个单文件包时，先在构建前把旧版 `outputs/Jianyou.html` 保存在 `work/before.html`，然后运行以下命令。
+
+~~~sh
+npm run build
+node scripts/compare-frames.mjs work/before.html outputs/Jianyou.html
+~~~
+
+脚本在同一台机器、同一个 Chrome 版本中离线运行两份游戏。启动完成后固定每步为 16 毫秒，在每档画质下依次采集 12 个镜头，核对内部渲染尺寸和游戏画布 RGBA 像素的 SHA-256。画面有差异时会列出镜头并返回非零状态。测试覆盖双人冲刺、花海、水面、林间、穿云、桥上步行与奔跑、雪地和天时切换。界面文字不参与比较。测试会同步完成植被生成并回读画布，测帧率请单独运行 `npm run test:benchmark`。
+
+对比脚本默认使用 1280 × 720 的窗口。也可以与帧率测试共用 `JIANYOU_WIDTH` 和 `JIANYOU_HEIGHT`。建议再用 3813 × 1850 的窗口跑一次，检查雪地靴底等接触边缘在高分辨率下的遮挡关系。
+
 ### 录制视频
 
 录制使用本机 Chrome 的 WebGL 2 和 FFmpeg。可用 `FFMPEG` 环境变量指定编码器路径。各片独立混音，成片会完整解码验证。游戏运行时无需这些视频。

@@ -205,21 +205,33 @@ void main(){
 const fragment=`varying vec3 pigment;
 void main(){gl_FragColor=vec4(pigment,1.);}`
 
-const tile=6
-function sow(world,i,j){
+const tile=6,samples=416
+// A sample emits at most one plant of each kind. Reuse one full tile
+// per kind while seeding, then retain only the populated prefix.
+function tileBuffer(){
+ const data=new Float32Array(samples*7)
+ let n=0
+ return {
+   push(x,y,z,size,seed,light,hue){
+     data[n++]=x;data[n++]=y;data[n++]=z;data[n++]=size
+     data[n++]=seed;data[n++]=light;data[n++]=hue
+   },
+   finish(){const saved=data.slice(0,n);n=0;return saved}
+ }
+}
+function sow(world,i,j,patches){
  const rand=seed(Math.imul(i,0x874cd139)^Math.imul(j,0xa9fb5e61))
- const patches=Array.from({length:5},()=>[])
- for(let n=0;n<416;n++){
+ for(let n=0;n<samples;n++){
    const x=tile*(i+rand()),z=tile*(j+rand())
    const h=world.height(x,z)
    if(h<-.38||h>714)continue
-   const shore=.46+.21*sin(x*.67+z*.41)+.12*sin(z*.94+x*.13)
-   let patch=.51+.253*sin(x*1.21+z*.51)+.224*cos(z*1.67-x*.36)
    const slope=world.slope(x,z)
-   if(slope>.85||rand()<world.forest(x,z)*.58)continue
+   if(slope>.85)continue
    const forest=world.forest(x,z)
+   if(rand()<forest*.58)continue
+   const patch=.51+.253*sin(x*1.21+z*.51)+.224*cos(z*1.67-x*.36)
    const light=world.shade(x,z)*(1.-.38*forest)
-   if(h<shore+.26){
+   if(h<1.06&&h<.46+.21*sin(x*.67+z*.41)+.12*sin(z*.94+x*.13)+.26){
      const group=.58+.23*cos(x*.813+z*.338)+.12*sin(z*.53)
      if(h>.142&&rand()<ease(.12,.71,h)*.37)patches[0].push(x,h,z,.46+.43*rand(),rand(),light,0)
      if(group>.62&&rand()<.028+.14*patch)patches[4].push(x,h-.06,z,.55+.46*rand()+.236*patch,rand(),light,0)
@@ -233,10 +245,11 @@ function sow(world,i,j){
    const kind=hue<.28&&rand()<.67?3:rand()<.53?1:2
    patches[kind].push(x,h,z,size,rand(),light,hue)
  }
- return patches.map(p=>new Float32Array(p))
+ return patches.map(p=>p.finish())
 }
 
 export function wildflowers(scene,world,uniforms){
+ const patches=Array.from({length:5},tileBuffer)
  const observer=uniforms.observer={value:new T.Vector3()}
  const mat=new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:vertex,fragmentShader:fragment})
  const plants=[0,1,2,3,4].map((id)=>{
@@ -273,7 +286,7 @@ export function wildflowers(scene,world,uniforms){
        if(dist>bound**2)continue
        const key=i*100000+j
        let plot=cache.get(key)
-       if(!plot){plot={i,j,patch:sow(world,i,j)};cache.set(key,plot)}
+       if(!plot){plot={i,j,patch:sow(world,i,j,patches)};cache.set(key,plot)}
        nearby.push([dist,plot])
      }
    }
@@ -299,7 +312,7 @@ export function wildflowers(scene,world,uniforms){
          // Include the full range of wind and the rider's slipstream.
          const a=plot.i*tile,b=plot.j*tile,pad=id===4?2.73:1.83
          const box=new T.Box3(new T.Vector3(a-pad,low-.54,b-pad),new T.Vector3(a+tile+pad,high+pad,b+tile+pad))
-         rows.push({box,points:staging.subarray(first*8,n*8),shown:false})
+         rows.push({box,points:staging.subarray(first*8,n*8)})
        }
      }
      if(n)scene.userData.inGrass=true

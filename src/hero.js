@@ -100,6 +100,11 @@ function batch(parent,material,joint=0){
 }
 function silkMaterial(motion,blink,hover,shadow,change,walking,drape){
   const mat=new THREE.MeshPhongMaterial({
+    // The actors used to draw before the landscape. Write RGB as usual,
+    // but leave the prepass mask at zero: on exactly equal depths (boot
+    // soles on snow, for example) the later surface still wins the tie.
+    blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.ZeroFactor,
+    blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.ZeroFactor,
     vertexColors:true,side:THREE.DoubleSide,specular:0x626778,shininess:32
   })
   mat.onBeforeCompile=shader=>{

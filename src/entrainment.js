@@ -226,23 +226,37 @@ function makeCloud(scene,uniforms,water,capacity){
  m.frustumCulled=false;m.visible=false
  if(water)m.renderOrder=9
  scene.add(m)
- let cursor=0,live=-1,dirty=false
+ let cursor=0,live=-1,sent=0
+ // A frame can add hundreds of particles. Only the newly written tail of
+ // the ring (and its head on wrap) changes. Keep pending ranges until the
+ // renderer actually consumes them, even if a frame skips the particle pass.
+ data.onUpload(()=>{sent=cursor;data.clearUpdateRanges()})
+ function reset(){
+   live=-1;cursor=sent=0
+   data.clearUpdateRanges()
+   m.visible=false;g.instanceCount=0
+ }
  return {
-   mesh:m,
+   mesh:m,array:data.array,
    put(time,life){
      live=Math.max(live,time+life)
-     dirty=true
-     const i=cursor++%capacity
-     return data.array.subarray(16*i,16*i+16)
+     return 16*(cursor++%capacity)
    },
    upload(t){
-     if(t>live){cursor=0;m.visible=false;g.instanceCount=0;return}
+     if(t>live)return reset()
      m.visible=cursor>0
      g.instanceCount=Math.min(cursor,capacity)*fan
-     if(dirty)data.needsUpdate=true
-     dirty=false
+     if(sent===cursor)return
+     const begin=sent%capacity,count=cursor-sent
+     data.clearUpdateRanges()
+     if(count<capacity){
+       const first=Math.min(count,capacity-begin)
+       data.addUpdateRange(16*begin,16*first)
+       if(first<count)data.addUpdateRange(0,16*(count-first))
+     }
+     data.needsUpdate=true
    },
-   reset(){live=-1;cursor=0;m.visible=false;g.instanceCount=0},
+   reset,
    dispose(){scene.remove(m);mat.dispose();g.dispose()}
  }
 }
@@ -252,10 +266,13 @@ export function entrainment(scene,uniforms){
  const palette=[0xfff0df,0xff5d8c,0xf83869,0xffb21c,0xa974ff,0xfffbfd,0xff97b9,0x86b14d,0xb6ca53].map(c=>new T.Color(c))
  function emit(wet,x,y,z,t,dx,dz,speed,force,side,r,lift,hue,shade){
    const duration=wet?.413+.347*random():.924+.622*random()
-   const array=(wet?drops:petals).put(t,duration)
+   const cloud=wet?drops:petals,a=cloud.array,i=cloud.put(t,duration)
    const id=hue<0?7+(random()>.5):random()<.416?Math.floor(7*random()):hue<.28?4:hue<.59?1:hue<.75?5:3
    const c=palette[id],light=(.71+.721*random())*(.46+.54*shade)
-   array.set([x,y,z,t,dx,dz,speed,force,side,r,random(),lift,c.r*light,c.g*light,c.b*light,duration])
+   a[i]=x;a[i+1]=y;a[i+2]=z;a[i+3]=t
+   a[i+4]=dx;a[i+5]=dz;a[i+6]=speed;a[i+7]=force
+   a[i+8]=side;a[i+9]=r;a[i+10]=random();a[i+11]=lift
+   a[i+12]=c.r*light;a[i+13]=c.g*light;a[i+14]=c.b*light;a[i+15]=duration
  }
  return {petals,drops,emit,reset(){drops.reset();petals.reset()},
    update(t){petals.upload(t);drops.upload(t)},dispose(){petals.dispose();drops.dispose()}}

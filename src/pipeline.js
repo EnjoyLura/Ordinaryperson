@@ -133,7 +133,11 @@ void main(){
 }`
 export function createPipeline(canvas){
  const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true})
+ // Zero means no opaque foreground has covered this scene pixel yet.
+ // The final canvas is opaque and temporal history writes its own depth.
+ renderer.setClearAlpha(0)
  const scene=new T.Scene(), fx=new T.Scene()
+ scene.matrixAutoUpdate=fx.matrixAutoUpdate=false
  const camera=new T.PerspectiveCamera(56,1,.12,24000)
  scene.fog=new T.FogExp2(0xb0d6ee,.00046)
  const sun=new T.DirectionalLight(0xffefd3,2.4)
@@ -143,7 +147,6 @@ export function createPipeline(canvas){
  const opt={type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType}
  const taa=temporal(opt)
  const target=new T.WebGLRenderTarget(2,2,{...opt,depthTexture:new T.DepthTexture(2,2)})
- const copy=new T.WebGLRenderTarget(2,2,{...opt,depthBuffer:false})
  const backplate=new T.WebGLRenderTarget(1,1,{...opt,depthBuffer:false})
  const [a,b,c,d]=Array.from({length:4},()=>new T.WebGLRenderTarget(2,2,{...opt,depthBuffer:false}))
  const uniforms=Object.fromEntries(Object.entries({original:target.texture,inputTex:null,blurred:b.texture,wide:d.texture,backplate:backplate.texture,
@@ -188,7 +191,7 @@ export function createPipeline(canvas){
    sky.composite(renderer,camera,target)
    const front=fx.userData.condensation
    if(front?.group.visible){
-     copy.setSize(target.width,target.height)
+     const copy=taa.scratch(target)
      renderer.initRenderTarget(copy)
      renderer.copyTextureToTexture(target.texture,copy.texture)
      front.texture.value=copy.texture
@@ -215,16 +218,32 @@ export function createPipeline(canvas){
    uniforms.at.value=t;uniforms.boost.value=boost;uniforms.pulse.value=pulse
    renderer.setRenderTarget(null);renderer.render(finish,camera)
  }
- async function prepare(){
+ async function prepare(sky){
    // Compile hidden effects using the same linear render target as the
    // first real draw. Otherwise the first launch and first splash can
    // each spend several frames linking shaders at precisely the wrong time.
    const previous=renderer.getRenderTarget()
+   const copy=taa.scratch(target)
    let ready
    try{
      renderer.setRenderTarget(target)
-     ready=Promise.all([renderer.compileAsync(scene,camera),renderer.compileAsync(fx,camera)])
-     copy.setSize(target.width,target.height)
+     const passes=[scene,fx,glow,background,taa.resolve,...(sky?.passes||[])]
+     const pending=passes.map(pass=>renderer.compileAsync(pass,camera))
+     // The display shader uses the canvas colour space, unlike every
+     // intermediate target. Compile the version that will actually run.
+     renderer.setRenderTarget(null)
+     pending.push(renderer.compileAsync(finish,camera))
+     ready=Promise.all(pending)
+     // Upload immutable atlas and height data while shader links are pending.
+     const textures=new Set()
+     scene.traverse(node=>{
+       const values=node.material?.uniforms
+       if(!values)return
+       for(const {value} of Object.values(values)){
+         if(value?.isTexture&&value.version&&!value.isRenderTargetTexture&&!value.isDepthTexture)textures.add(value)
+       }
+     })
+     for(const texture of textures)renderer.initTexture(texture)
      renderer.initRenderTarget(copy)
    }finally{renderer.setRenderTarget(previous)}
    await ready

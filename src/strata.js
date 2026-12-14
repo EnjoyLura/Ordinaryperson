@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {visibleRows} from './visibility.js'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
+import {visibleRows,depthPrime} from './visibility.js'
 import {aerial,brokenLight} from './air.js'
 import {contact,cast} from './shadows.js'
 import {seed} from './flora-shapes.js'
@@ -8,6 +9,9 @@ import {plantedOut} from './crossing.js'
 import {ease} from './world.js'
 
 const rockVertex=/*glsl*/`
+#ifdef OUTCROP
+  invariant gl_Position;
+#endif
 attribute vec4 site,axis;
 uniform sampler2D relief;
 uniform float reach,uCaster;
@@ -118,12 +122,12 @@ const bands=[
 function fragments(world,level,i,j){
  const [width,count]=bands[level]
  const r=seed(Math.imul(i,1748741)^Math.imul(j,531149)^Math.imul(71372,level+1))
- const data=[],{height}=world
+ const data=[],{height}=world,gradient={x:0,z:0}
  for(let k=0;k<count*count;k++){
     const x=(i+(k%count+r())/count)*width,z=(j+(Math.floor(k/count)+r())/count)*width
     const h=height(x,z)
     if(h<-1.08||h>794)continue
-    const slope=world.slope(x,z)
+    const slope=world.slope(x,z,gradient)
     const beach=1-ease(.6,4.8,h)
     const worn=.5+.26*Math.sin(x*.117+z*.158)+.24*Math.sin(z*.051-x*.037)
     const steep=ease(.373,1.09,slope)
@@ -138,18 +142,18 @@ function fragments(world,level,i,j){
     const size=boulders?(5.7+9.89*r())*(.58+.51*steep+.215*gorge):
         level===1?(.63+2.449*r())*(.52+.53*hillside+.291*gorge):
         level===2?.12+.54*r()**1.6:.021+.133*r()**1.5
-    const az=Math.atan2(height(x,z+3)-height(x,z-3),height(x+3,z)-height(x-3,z))
+    const az=Math.atan2(gradient.z,gradient.x)
     const n=1+Math.floor(3.1*r())
     for(let l=0;l<n;l++){
       const radius=size*1.46*l
       const a=az+1.574+(r()-.5)*1.47
       const px=x+radius*Math.cos(a),pz=z+radius*Math.sin(a)
-      const y=height(px,pz)
+      const y=l===0?h:height(px,pz)
       const s=size*(l===0?1:.311+.62*r())*(boulders?.39+.61*ease(3,45,y):1)
       const sy=s*(boulders?.367+.349*r():.4+.392*r()+steep*.14)
       const sx=s*(boulders?.61+.34*r():.537+.486*r())
       const sz=s*(boulders?.871+1.11*r():.823+.673*r())
-      if(!boulders&&level>0&&world.slope(px,pz)>.95+r()*.16)continue
+      if(!boulders&&(l===0?slope:world.slope(px,pz))>.95+r()*.16)continue
       if(spillway(px,pz,s*.29)||plantedOut(px,pz,s*.58))continue
       data.push(px,y-sy*(boulders?.41+.29*r():.26+.43*r()),pz,r(),sx,sy,sz,az+(r()-.5)*(boulders?.63:1.3))
     }
@@ -175,7 +179,7 @@ function bounds(array,level){
      min.y=Math.min(min.y,y-h);max.y=Math.max(max.y,y+h)
      min.z=Math.min(min.z,z-r);max.z=Math.max(max.z,z+r)
    }
-   batches.push({box,points,shown:false})
+   batches.push({box,points})
  }
  return batches
 }
@@ -191,10 +195,18 @@ function scatter(scene,world,uniforms,id,ground){
     const t=1+(k-1)*(id===3?.44:id===0?.882:.698)
     p.setXYZ(i,x*t,y*t,z*t)
  }
- rock.computeVertexNormals()
  const geom=new T.InstancedBufferGeometry()
- geom.setAttribute('position',p)
- geom.setAttribute('normal',rock.attributes.normal)
+ if(id===0){
+   // Outcrop normals come from the displaced face in the fragment shader.
+   // Share the 92 distinct points instead of displacing all 540 corners.
+   const indexed=mergeVertices(rock.deleteAttribute('normal').deleteAttribute('uv'))
+   geom.setAttribute('position',indexed.attributes.position)
+   geom.setIndex(indexed.index)
+ }else{
+   rock.computeVertexNormals()
+   geom.setAttribute('position',p)
+   geom.setAttribute('normal',rock.attributes.normal)
+ }
  const data=new T.InstancedInterleavedBuffer(new Float32Array(capacity*8),8)
  data.setUsage(T.StreamDrawUsage)
  geom.setAttribute('site',new T.InterleavedBufferAttribute(data,4,0))
@@ -230,6 +242,7 @@ function scatter(scene,world,uniforms,id,ground){
  }
  let lastQ=-1
  const visibility=visibleRows(scene,mesh,data)
+ if(id===0)depthPrime(scene,mesh,-2)
  const last=new T.Vector3(2e6,2e6,2e6)
  function update(camera,q){
     const anchor=camera.position

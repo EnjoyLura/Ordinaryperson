@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import {pageSize,plotPool} from './plot-pool.js'
+import {visibleRows} from './visibility.js'
 import {contact,contactUniforms} from './shadows.js'
 import {aerial,brokenLight} from './air.js'
 import {pressureWave,plantWind} from './aerodynamics.js'
@@ -18,13 +20,19 @@ ${contact}
 uniform float uTime, uField, uBlades;
 uniform sampler2D treeCover,relief;
 ${plantWind}
-attribute vec4 root, variant;
+uniform highp sampler2D fieldPoints;
+attribute vec2 page;
 varying vec2 vUv;
 varying vec3 vColor;
 varying vec4 vFx;
 varying float vDist;
 varying vec3 vAtmosphere;
 void main(){
+  int index=gl_InstanceID % ${pageSize};
+  if(index>=int(page.y)){gl_Position=vec4(2.,2.,2.,1.);return;}
+  int at=2*(int(page.x)*${pageSize}+index),width=textureSize(fieldPoints,0).x;
+  ivec2 slot=ivec2(at%width,at/width);
+  vec4 root=texelFetch(fieldPoints,slot,0),variant=texelFetch(fieldPoints,slot+ivec2(1,0),0);
   vec3 origin = root.xyz;
   vec3 toward = cameraPosition - origin;
   float dist = length(toward);
@@ -59,6 +67,8 @@ void main(){
       float begin=uBlades*mix(.66,.44,bloom)*(.78+.34*variant.x);
       visibility*=mix(.06+.07*sc.y,1.,smoothstep(.44*begin,1.3*begin,dist));
     }
+    // Even the most favourable view can only reduce this visibility.
+    if(visibility<.092){gl_Position=vec4(2.,2.,2.,1.);return;}
     // Near/middle grass is geometric. Reserve silhouette cutouts for
     // grazing angles where they add density between real blades.
     float forwardH=textureLod(relief,(origin.xz+3.5*away+4610.)/9216.,0.).r;
@@ -130,7 +140,6 @@ void main(){
     float canopyShade=texture2D(treeCover,(origin.xz+4610.)/9216.).r;
     vColor*=mix(vec3(1.),vec3(.49,.62,.79),max(canopyShade*.7,1.-contactShadow(p,.00013)));
     vColor*=.875+.086*sc.y+.14*uv.y+.036*wind;
-    if(visibility<.001) {gl_Position=vec4(2.,2.,2.,1.);return;}
   #endif
   vec4 mv=viewMatrix*vec4(p,1.);
   vDist=max(0.,-mv.z);
@@ -197,37 +206,36 @@ function batch(scene,material,count){
   const g=new THREE.InstancedBufferGeometry()
   g.setIndex(model.getIndex())
   for (const name in model.attributes) g.setAttribute(name,model.attributes[name])
-  const buffer=new THREE.InstancedInterleavedBuffer(new Float32Array(count*8),8)
-  buffer.setUsage(THREE.DynamicDrawUsage)
-  g.setAttribute('root',new THREE.InterleavedBufferAttribute(buffer,4,0))
-  g.setAttribute('variant',new THREE.InterleavedBufferAttribute(buffer,4,4))
+  const maxPlots=ground.reduce((n,[width,,radius])=>n+(2*Math.ceil(radius*Math.max(...fieldRanges)/width)+3)**2,0)
+  const pool=plotPool(count,maxPlots)
+  material.uniforms.fieldPoints={value:pool.texture}
+  const buffer=new THREE.InstancedInterleavedBuffer(new Float32Array(pool.pages*2),2,pageSize)
+  buffer.setUsage(THREE.StreamDrawUsage)
+  g.setAttribute('page',new THREE.InterleavedBufferAttribute(buffer,2,0))
   g.instanceCount=0
   const mesh=new THREE.Mesh(g,material)
   mesh.name='草甸'
   mesh.frustumCulled=false
   scene.add(mesh)
+  const visibility=visibleRows(scene,mesh,buffer)
   return {
-    mesh,buffer,
-    publish(n){
-      g.instanceCount=n
-      mesh.visible=n>0
-      if(!n)return
-      buffer.clearUpdateRanges()
-      buffer.addUpdateRange(0,n*8)
-      buffer.needsUpdate=true
-    },
-    dispose(){ scene.remove(mesh); g.dispose() }
+    capacity:count*8,
+    publish:pool.publish,
+    reset:visibility.reset,
+    dispose(){pool.dispose();visibility.dispose();scene.remove(mesh);g.dispose()}
   }
 }
 
+const fieldRanges=[.69,.94,1.11]
 const ground=[ // tile width, samples per side, radius, shader type
   [12,30,33,0], [12,25,42,1], [24,14,103,3], [24,18,202,4], [48,19,350,5]
 ]
 
-function tufts(world,level,i,j){
+function tufts(world,level,i,j,staging){
   const [width,k,,type]=ground[level]
   const r=seed(Math.imul(i,0xc312f8d1)^Math.imul(j,0x9b23cc03)^Math.imul(type,998201))
-  const flora=[]
+  let used=0
+  let low=Infinity,high=-Infinity,largest=0
   const grass=type===0 || type===3
   const spread=[.76,.75,0,1.14,1.31,3.68][type]
   const baseChance= type===1?.029 : type===4?.009 : 0
@@ -243,9 +251,17 @@ function tufts(world,level,i,j){
     const size = spread * (.66+r()*.86)*local*(h<2.1?.31+.69*Math.min(1,h/1.72):1)
     const light=world.shade(x,z)*(1-.48*tree)
     const hue=grass?amount:r()<(type>=4?.091:.146)?r():world.flowerHue(x,z)+.146*(type>=4?1:.62)*(r()-.5)+.057*Math.cos(.18*x+.394*z+Math.sin(z*.119)*1.76)
-    flora.push(x,h,z,size,r(),light,type,hue)
+    low=Math.min(low,h);high=Math.max(high,h);largest=Math.max(largest,size)
+    staging[used++]=x;staging[used++]=h;staging[used++]=z;staging[used++]=size
+    staging[used++]=r();staging[used++]=light;staging[used++]=type;staging[used++]=hue
   }
-  return new Float32Array(flora)
+  // Bound the tilted quad, the local terrain correction and the combined
+  // effects of both slipstreams, foot contact and the launch wave. The far
+  // bed starts beyond 65 m, where those displacements are inactive.
+  const pad=1.5+largest*(type===5?1.55:6.8)
+  const box=new THREE.Box3(new THREE.Vector3(i*width-pad,low-pad,j*width-pad),
+    new THREE.Vector3((i+1)*width+pad,high+pad,(j+1)*width+pad))
+  return {i,j,box,plants:staging.slice(0,used),points:null,live:false}
 }
 
 export function createFlora(scene,world){
@@ -268,11 +284,48 @@ export function createFlora(scene,world){
     side:THREE.DoubleSide
   })
   const fields=batch(scene,material,250000)
+  const staging=new Float32Array(8*Math.max(...ground.map(([,side])=>side*side)))
   const plots=ground.map(()=>new Map())
   let lastX=1e8,lastZ=1e8,lastY=1e8,lastQ=-1
+  // The map pauses the world. Spend a small part of each paused frame
+  // seeding the highlighted destination without evicting the current view
+  // or touching its GPU pages. Only one speculative set is kept at a time.
+  let pending=null
+  function* populatePreview([,x,z,h],quality,tiles){
+    const y=h<0?world.ground(x,z)-h:h
+    let used=0
+    for(let level=0;level<ground.length;level++){
+      const [size,,radius]=ground[level]
+      const bound=radius*fieldRanges[quality]+size*.8+28
+      const steps=Math.ceil(bound/size)
+      const cx=Math.floor(x/size),cz=Math.floor(z/size)
+      for(let i=cx-steps;i<=cx+steps;i++)for(let j=cz-steps;j<=cz+steps;j++){
+        const key=i*100000+j
+        if(plots[level].has(key))continue
+        const wx=(i+.5)*size,wz=(j+.5)*size
+        if((wx-x)**2+(wz-z)**2+(world.height(wx,wz)-y)**2>bound**2)continue
+        const plot=tufts(world,level,i,j,staging)
+        used+=plot.plants.length
+        if(used>fields.capacity)return
+        tiles[level].set(key,plot)
+        yield
+      }
+    }
+  }
+  function preview(point,quality){
+    if(!point){pending=null;return}
+    if(point!==pending?.point||quality!==pending.quality){
+      const tiles=ground.map(()=>new Map())
+      pending={point,quality,tiles,batch:populatePreview(point,quality,tiles)}
+    }
+    const start=performance.now()
+    while(pending.batch&&performance.now()-start<4){
+      if(pending.batch.next().done)pending.batch=null
+    }
+  }
   function meadow(x,y,z){
     let used=0
-    const dest=fields.buffer.array
+    const rows=fields.reset()
     for(let level=0;level<ground.length;level++){
       const [size,,radius]=ground[level]
       const range=radius*uniforms.uField.value
@@ -286,25 +339,25 @@ export function createFlora(scene,world){
         const key=i*100000+j
         let plot=plotsHere.get(key)
         if(!plot) {
-          plot={i,j,data:tufts(world,level,i,j)}
+          plot=pending?.tiles[level].get(key)??tufts(world,level,i,j,staging)
           plotsHere.set(key,plot)
         }
-        if(used+plot.data.length>dest.length)break
-        dest.set(plot.data,used)
-        used+=plot.data.length
+        if(used+plot.plants.length>fields.capacity)break
+        if(plot.plants.length)rows.push(plot)
+        used+=plot.plants.length
       }
       for(const [k,p] of plotsHere) {
         if(Math.abs(cx-p.i)>steps+1 || Math.abs(cz-p.j)>steps+1) plotsHere.delete(k)
       }
     }
-    fields.publish(used/8)
+    fields.publish(rows)
   }
   function update(t,dt,camera,quality=2){
     uniforms.uTime.value=t
     forest.update(t,camera,quality)
     blossoms.update(camera,quality)
     uniforms.uBlades.value=bladeRanges[quality]
-    uniforms.uField.value=[.69,.94,1.11][quality]
+    uniforms.uField.value=fieldRanges[quality]
     slopeGrass.update(camera,quality)
     const {x,y,z}=camera.position
     if((x-lastX)**2+(z-lastZ)**2+(y-lastY)**2>64 || quality!==lastQ){
@@ -313,6 +366,7 @@ export function createFlora(scene,world){
     }
   }
   function dispose(){
+    pending=null
     forest.dispose()
     blossoms.dispose()
     slopeGrass.dispose()
@@ -322,5 +376,5 @@ export function createFlora(scene,world){
     atlas.dispose()
     plots.forEach(set=>set.clear())
   }
-  return {update,dispose,prepare:forest.prepare.bind(forest)}
+  return {update,dispose,preview,prepare:forest.prepare.bind(forest)}
 }

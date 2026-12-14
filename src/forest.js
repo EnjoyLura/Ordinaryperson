@@ -36,14 +36,27 @@ void main(){
   float bush=step(${MODELS}.,variant.z);
   float id=mod(variant.z,${MODELS}.);
   float d=length(delta),species=floor(id/${FORMS}.);
-  float breeze=sin(root.x*.096+root.z*.145-uTime*1.72)*.63+.31*cos(root.z*.29+uTime*2.31);
-  float phase=variant.x*6.283185;
   float h=root.w;
   float reach=mix(uNear*clamp(.42+h*.084,.87,2.04),uSolid*.95,bush);
   float quality=mix(uSolid*clamp(.68+h*.024,.86,1.22),0.,bush);
   float fadeOut=1.-smoothstep(.84*reach,reach,d);
   float high=1.-smoothstep(.73*quality,max(.01,quality),d);
   tree=vec4(species,variant.y,variant.w,0.);
+  #ifdef CARD
+    float limit=length(vec3(delta.x,delta.y*.44,delta.z));
+    float farEnd=mix(uFar,min(1150.,uFar*.5),bush);
+    float ink=1.-smoothstep(farEnd*.78,farEnd,limit);
+    tree.w=(1.-fadeOut)*ink;
+  #elif defined(COARSE)
+    tree.w=(1.-high)*fadeOut;
+  #else
+    tree.w=high;
+  #endif
+  // Reject fully faded LODs before sampling the heightfield or bending
+  // branches. Distant understory in a visible tile often ends up here.
+  if(tree.w<.003){gl_Position=vec4(2.,2.,2.,1.);return;}
+  float breeze=sin(root.x*.096+root.z*.145-uTime*1.72)*.63+.31*cos(root.z*.29+uTime*2.31);
+  float phase=variant.x*6.283185;
   st=uv;
   #ifdef CARD
     // Reconstruct a camera-facing basis, then select azimuth and elevation
@@ -61,17 +74,8 @@ void main(){
     atlas=vec4(heading,pitch,id,dir.y);
     pos.x+=h*breeze*.004*uv.y*uv.y;
     N=dir;
-    float limit=length(vec3(delta.x,delta.y*.44,delta.z));
-    float farEnd=mix(uFar,min(1150.,uFar*.5),bush);
-    float ink=1.-smoothstep(farEnd*.78,farEnd,limit);
-    tree.w=(1.-fadeOut)*ink;
     part=vec4(0.);
   #else
-    #ifdef COARSE
-      tree.w=(1.-high)*fadeOut;
-    #else
-      tree.w=high;
-    #endif
     vec2 az=vec2(cos(phase),sin(phase));
     vec3 base=turn(position,az)*mix(vec3(1.),vec3(1.3,.638,1.3),bush);
     float lift=clamp(base.y,0.,1.);
@@ -88,7 +92,6 @@ void main(){
   vec3 local=(pos-root.xyz)/h;
   float form=species==4.?4.56:species==1.?3.95:2.23;
   habitat=vec4(local.x*form,(local.y-.61)*2.31,local.z*form,local.y);
-  if(tree.w<.003){gl_Position=vec4(2.,2.,2.,1.);return;}
   tree.y*=sqrt(sunVisibility(root.xyz));
   atmos=airPath(-delta/max(.001,d),d,pos.y);
   gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
@@ -239,13 +242,17 @@ export function populate(world,tx,tz,cover){
  const i=flip(tx),j=flip(tz)
  const r=seed(Math.imul(i,0x9e3779b9)^Math.imul(j,0x70558e39))
  const small=seed(Math.imul(i,50467)^Math.imul(j,870561))
- const all=[]
+ const all=[],gradient={x:0,z:0}
  let lo=1e9,hi=-1e9
  for(let n=0;n<56*56;n++){
    const x=(i+((n%56)+r())/56)*TILE,z=(j+((n/56|0)+r())/56)*TILE
    const h=world.height(x,z)
    if(h<.37||h>955)continue
    const forest=world.forest(x,z),flower=world.flower(x,z)
+   // Above the river bank the two cover terms cannot exceed these
+   // maxima. Consume exactly the same planting roll for every candidate.
+   const roll=r()
+   if(h>=17&&roll>1.141*forest&&roll>(flower>.38?.073:0))continue
    const bloom=flower>.38&&Math.sin(x*.022+z*.008)*.53+Math.sin(z*.031)*.47>.39
    const glade=.5+.29*Math.cos(.028*x+1.4*Math.sin(.039*z))+.21*Math.sin(.061*z+.017*x)
    const riparian=1-ease(3,17,h)
@@ -253,8 +260,8 @@ export function populate(world,tx,tz,cover){
    const pocket=.50+.29*Math.sin(.23*x+.09*z)+.21*Math.cos(.186*z-.157*x)
    const coverChance=forest*(.65+.36*clump+.13*pocket)
    const bank=riparian*(.15+.33*glade)*ease(.29,.77,pocket)*ease(.54,2.18,h)
-   if(r()>Math.max(coverChance,bloom?.073:.0,bank))continue
-   const slope=world.slope(x,z)
+   if(roll>Math.max(coverChance,bloom?.073:.0,bank))continue
+   const slope=world.slope(x,z,gradient)
    if(slope>1.26+.29*r()||r()<ease(.48,1.42,slope)*.68)continue
    const steep=ease(.16,.68,slope)
    const mountain=ease(69,344,h)
@@ -270,8 +277,7 @@ export function populate(world,tx,tz,cover){
    const mature=r()<.178?.42+.27*r():.755+.586*r()
    const size=[13.9,17.8,9.6,12.3,14.6][type]*mature*(.823+.334*pocket)*(.85+.253*forest)
       *(1.-.395*steep)*(1.-.32*riparian)*(1.-.263*altitude)
-   const dx=world.height(x+3,z)-world.height(x-3,z)
-   const dz=world.height(x,z+3)-world.height(x,z-3)
+   const dx=gradient.x,dz=gradient.z
    const facing=clamp((.86+.087*(dx+dz))/Math.sqrt(1+slope*slope),.235,1)
    const shade=world.shade(x,z)*(.48+.52*facing)
    const mix=clamp(.343*r()+.272*clump+.194*zone+.186*pocket+.017+(type===2?.32*(r()-.37):0))
@@ -342,6 +348,9 @@ function stream(scene,mat,base,capacity,source){
  const mesh=cast(new T.Mesh(geo,mat))
  const pool=[]
  const visibility=source?null:visibleRows(scene,mesh,buffer)
+ // Root positions and wind are supplied by the shader. All the tile
+ // meshes have a permanent identity transform in world coordinates.
+ mesh.matrixAutoUpdate=false
  mesh.frustumCulled=false;mesh.name=source?'林冠':'乔木'
  scene.add(mesh)
  return {
@@ -352,12 +361,11 @@ function stream(scene,mat,base,capacity,source){
      // Cull the expanded model band for each eye and for the sun before
      // uploading the instance stream, retaining space for wind and roots.
      const k=this.n++
-     const item=pool[k]??={points:new Float32Array(8),box:new T.Box3(),shown:false}
+     const item=pool[k]??={points:new Float32Array(8),box:new T.Box3()}
      const x=data[i],y=data[i+1],z=data[i+2],h=data[i+3],r=h*.862+.47
      item.box.min.set(x-r,y-h*.17,z-r)
      item.box.max.set(x+r,y+h*1.27,z+r)
      for(let j=0;j<8;j++)item.points[j]=data[i+j]
-     item.shown=false
    },
    publish(){
      const rows=visibility.reset()

@@ -7,6 +7,7 @@ import {maxLinks,wakeLife} from './cloudflow.js'
 export const vortex=/*glsl*/`
 uniform vec4 vortexData[${4*maxLinks}];
 uniform int vortexTotal;
+uniform vec3 vortexTail[${maxLinks*2}];
 uniform vec3 vortexMin,vortexMax;
 vec2 wakeRange(vec3 p,vec3 dir){
   if(vortexTotal==0)return vec2(1e7,-1e7);
@@ -56,6 +57,12 @@ vec3 turnCloud(vec3 p,out vec4 wake){
   vec3 radial=vec3(0.),axis=vec3(0.,0.,1.);
   for(int i=0;i<${maxLinks};i++){
     if(i>=vortexTotal)break;
+    // Keep the cheap first links. Only stop if the box enclosing ALL
+    // remaining segments is already farther than the best projection.
+    if(i>=2){
+      vec3 margin=max(vec3(0.),max(vortexTail[2*i]-p,p-vortexTail[2*i+1]));
+      if(dot(margin,margin)>distance2)break;
+    }
     vec4 a=vortexData[i*4],b=vortexData[i*4+1],c=vortexData[i*4+2];
     vec3 off=p-a.xyz;
     float u=clamp(dot(off,b.xyz)*c.x,0.,1.);

@@ -12,6 +12,7 @@ import {lanternLight} from './lanterns.js'
 import {shortTurf,shortCover} from './sward.js'
 import {bloomBed} from './blossom-bed.js'
 import {waterVertex,waterShader,attachLake} from './water.js'
+import {depthPrime} from './visibility.js'
 import {canopy} from './flora-shadow.js'
 
 const common=/*glsl*/`
@@ -47,11 +48,11 @@ float shadow(){
 `
 const groundVS=common+/*glsl*/`
 ${groundLOD}
+invariant gl_Position;
 uniform float baseScale;
 void main(){
-  float zoom=position.y<.4?baseScale:1.;
-  float grid=position.y*zoom;
-  vec2 c=cameraPosition.xz,cell=position.xz*zoom;
+  float grid=position.y*.25*(position.y<1.5?baseScale:1.);
+  vec2 c=cameraPosition.xz,cell=position.xz*grid;
   vec2 v=floor((c+cell)/grid+.5)*grid;
   float k=max(abs(cell.x),abs(cell.y))/grid;
   // Maintain a stationary tessellation until the last strip. The strip
@@ -258,26 +259,35 @@ void main(){
 const waterFS=common+waterShader
 // Concentric grids. The outer strip of each grid snaps to the next coarser grid.
 function meshGrid(){
- const verts=[],ids=[],s=128,counts=[]
+ const steps=[.25,128,64,32,16,8,4,2,1,.5],s=128,counts=[]
+ // Use integer lattice coordinates and quarter-metre steps. All powers
+ // of two reconstruct exactly, with no temporary multi-million-item arrays.
+ const verts=new Int16Array(steps.length*(2*s+1)**2*3)
+ const ids=new Uint32Array((4+3*(steps.length-1))*s*s*6)
+ let point=0,offset=0
  // A complete centre followed by rings in *descending* order. One draw range
  // selects the narrowest useful ring, the centre scales to fill its hole.
- for(const step of [.25,128,64,32,16,8,4,2,1,.5]){
-   const begin=verts.length/3
+ for(const step of steps){
    for(let k=-s;k<=s;k++)for(let i=-s;i<=s;i++){
-     const idx=verts.length/3
-     verts.push(i*step,step,k*step)
+     const idx=point/3
+     verts[point++]=i;verts[point++]=step*4;verts[point++]=k
      if(k===s||i===s||step!==.25&&(i>=-s/2&&i<s/2&&k>=-s/2&&k<s/2))continue
      const b=idx+2*s+1
-     ids.push(idx,b,idx+1,idx+1,b,b+1)
+     ids[offset++]=idx;ids[offset++]=b;ids[offset++]=idx+1
+     ids[offset++]=idx+1;ids[offset++]=b;ids[offset++]=b+1
    }
-   if(step<=8&&step>.25)counts.unshift(ids.length)
+   if(step<=8&&step>.25)counts.unshift(offset)
  }
  const g=new T.BufferGeometry()
  g.userData.indices=counts
- g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(ids)
+ g.setAttribute('position',new T.BufferAttribute(verts,3))
+ g.setIndex(new T.BufferAttribute(ids,1))
  return g
 }
-export function landscape(scene,world){
+export function groundMaps(){
+ return {petalMap:bloomBed(),turfLayer:shortTurf()}
+}
+export function landscape(scene,world,detail=groundMaps()){
  const tex=(name,mirror=false)=>{
    const t=new T.Texture(world.assets[name+'.webp'])
    t.flipY=false;t.wrapS=t.wrapT=mirror?T.MirroredRepeatWrapping:T.RepeatWrapping
@@ -286,12 +296,14 @@ export function landscape(scene,world){
  const relief=new T.DataTexture(world.heights,N,N,T.RedFormat,T.FloatType)
  relief.magFilter=relief.minFilter=T.LinearFilter;relief.wrapS=relief.wrapT=T.MirroredRepeatWrapping;relief.needsUpdate=true
  scene.userData.relief=relief
- const maps={baseScale:1,uTreeRange:1,petalMap:bloomBed(),turfLayer:shortTurf(),relief,treeCover:canopy(world).texture,weather:tex('sun',true),biome:tex('biomes',true),basin:tex('basin',true),cliff:tex('rock_face_04diff'),stone:tex('rock_face_04nor_gl'),farmland:tex('aerial_grass_rockdiff'),pebble:tex('aerial_grass_rocknor_gl'),meadow:tex('leafy_grassdiff'),grass:tex('leafy_grassnor_gl'),rider:canopy(world).rider,tm:0,power:0}
+ const maps={baseScale:1,uTreeRange:1,...detail,relief,treeCover:canopy(world).texture,weather:tex('sun',true),biome:tex('biomes',true),basin:tex('basin',true),cliff:tex('rock_face_04diff'),stone:tex('rock_face_04nor_gl'),farmland:tex('aerial_grass_rockdiff'),pebble:tex('aerial_grass_rocknor_gl'),meadow:tex('leafy_grassdiff'),grass:tex('leafy_grassnor_gl'),rider:canopy(world).rider,tm:0,power:0}
  const uniforms=Object.fromEntries(Object.entries(maps).map(([k,value])=>[k,{value}]))
  Object.assign(uniforms,contactUniforms(scene).uniforms,grassShadows(scene),scene.userData.weather)
  const wind=scene.userData.wind=meadowWind(scene,world,uniforms)
  const terrain=new T.Mesh(meshGrid(),new T.ShaderMaterial({uniforms,vertexShader:groundVS,fragmentShader:groundFS}))
  terrain.frustumCulled=false
+ terrain.name='山川'
+ depthPrime(scene,terrain,-3)
  const bridge=crossing(scene,uniforms)
  scene.userData.clipmap=(camera,q)=>{
    bridge(camera)
@@ -304,6 +316,8 @@ export function landscape(scene,world){
  }
  const water=new T.Mesh(new T.PlaneGeometry(35000,35000,20,20).rotateX(-Math.PI/2),new T.ShaderMaterial({uniforms,vertexShader:common+waterVertex,fragmentShader:waterFS}))
  water.frustumCulled=false
+ water.name='湖面'
+ depthPrime(scene,water,-4,null)
  scene.add(terrain,water)
  const imprint=attachLake(scene,water,uniforms)
  cascades(scene,uniforms)

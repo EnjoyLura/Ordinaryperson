@@ -10,7 +10,7 @@ import {audioEngine} from './audio.js'
 
 const $=id=>document.getElementById(id)
 const storage='jianyou-sky-1'
-const hide=(id,b)=>$(id).hidden=b
+const hide=(id,b)=>{const el=$(id);if(el.hidden!==b)el.hidden=b}
 const write=(id,s)=>{if($(id).textContent!==String(s))$(id).textContent=s}
 const touchHints=[['移动','左侧摇杆'],['转向俯仰','单指拖动空白处'],['保持航向环视','双指同向拖动'],['镜头远近','双指捏合或张开'],['落地 / 起飞','轻点落 / 飞'],['上升 / 下降','按住升 / 降'],['切换慢走','落地后轻点慢'],['冲刺 / 奔跑','按住冲 / 跑'],['御剑 / 遁光','轻点形态图标'],['直身悬浮','遁光时松开摇杆'],['天时','轻点时辰'],['山河图','轻点地名'],['留影 / 人像','轻点相机后选人像']]
 const hints=[['前后左右','W A S D'],['转向俯仰','移动鼠标 / 方向键'],['环视 / 回望','右键拖动 / 按住 X'],['上升 / 下降','空格 / C'],['落地 / 起飞','Z / 空格'],['切换慢走','落地后按 Ctrl'],['冲刺 / 奔跑','按住 Shift'],['御剑 / 遁光','Q'],['自动前行 / 同行','R / E'],['山河图 / 伴飞','M / T'],['镜头远近 / 视角','滚轮 / V'],['留影 / 隐藏界面','P / H'],['留影时切换人像','Q'],['声音 / 全屏','K / F'],['天时 / 快切','Y / G'],['锁定 / 释放鼠标','单击 / Esc　切换 L']]
@@ -127,19 +127,26 @@ export function initUI(world,f,canvas,resize){
    $('filmbar').classList.remove('hide')
    sound.sync()
  }
- function showChart(){
-   if(!mapReady){
-     const ctx=$('scroll').getContext('2d'),map=ctx.createImageData(768,768)
-     const low=[86,131,116],high=[235,227,199]
-     for(let i=0;i<768**2;i++){
-       const x=(i%768-384)*12,z=(Math.floor(i/768)-384)*12,h=world.height(x,z)
-       const amount=clamp((Math.max(0,h)/1480)**.6)
+ function prepareMap(){
+   if(mapReady)return
+   const ctx=$('scroll').getContext('2d'),map=ctx.createImageData(768,768)
+   const low=[86,131,116],high=[235,227,199],lake=[22,66,81],petal=[78,14,12]
+   for(let i=0;i<768**2;i++){
+     const x=(i%768-384)*12,z=(Math.floor(i/768)-384)*12,h=world.height(x,z)
+     if(h<0){
+       for(let j=0;j<3;j++)map.data[4*i+j]=lake[j]+h*.22
+     }else{
+       const amount=clamp((h/1480)**.6)
        const shade=clamp((world.height(x+12,z+12)-world.height(x-12,z-12))/61,-.59,.49)
-       for(let j=0;j<3;j++)map.data[4*i+j]=h<0?[22,66,81][j]+h*.22:(low[j]*(1-amount)+high[j]*amount)*(1+shade-world.forest(x,z)*.33)+world.flower(x,z)*[78,14,12][j]+((h/113)%1<.04?17:0)
-       map.data[4*i+3]=255
+       const slope=1+shade-world.forest(x,z)*.33,flower=world.flower(x,z),line=(h/113)%1<.04?17:0
+       for(let j=0;j<3;j++)map.data[4*i+j]=(low[j]*(1-amount)+high[j]*amount)*slope+flower*petal[j]+line
      }
-     ctx.putImageData(map,0,0);mapReady=true
+     map.data[4*i+3]=255
    }
+   ctx.putImageData(map,0,0);mapReady=true
+ }
+ function showChart(){
+   prepareMap()
    $('player').style.cssText='left:'+clamp(50+f.p.x/92.16,1,99)+'%;top:'+clamp(50+f.p.z/92.16,1,99)+'%;transform:rotate('+f.heading+'rad)'
    $('pins').innerHTML=places.map((p,i)=>'<button style="left:'+(50+p[1]/92.16)+'%;top:'+(50+p[2]/92.16)+'%" data-index="'+i+'" title="'+p[0]+'">'+(i+1)+'</button>').join('')
    $('list').innerHTML=places.map((p,i)=>'<button data-index="'+i+'"><span>'+(f.found.has(i)?'✓':'0'+(i+1))+'</span>'+p[0]+'</button>').join('')
@@ -477,7 +484,8 @@ export function initUI(world,f,canvas,resize){
    write('score',f.found.size+' / 8')
    if(onFoot)write('styleName',f.gait.hurry&&f.speed>.18?'奔跑':f.gait.slow?'慢走':'步行')
    write('velocity',onFoot&&f.speed>.05?f.speed.toFixed(1):Math.round(f.speed));write('elevation',Math.round(f.p.y))
-   $('meter').setAttribute('stroke-dasharray',(15+85*clamp(f.speed/(onFoot?speeds.run:137.9)))+' 100')
+   const meter=$('meter'),dash=(15+85*clamp(f.speed/(onFoot?speeds.run:137.9)))+' 100'
+   if(meter.getAttribute('stroke-dasharray')!==dash)meter.setAttribute('stroke-dasharray',dash)
    degrees=((onFoot?f.look:f.heading)*180/Math.PI%360+360)%360
    $('ticks').style.transform='translateX('+(-4*degrees)+'px)'
    if(f.speed>6||onFoot&&f.speed>.22)lastSpeed=now
@@ -487,10 +495,13 @@ export function initUI(world,f,canvas,resize){
      const a=places[f.mark],dir=Math.atan2(a[1]-f.p.x,f.p.z-a[2])-f.look
      const u=Math.atan2(Math.sin(dir),Math.cos(dir))
      $('guide').style.left=clamp(50+u*44,10,90)+'%'
-     $('guide').lastElementChild.textContent=a[0]+' · '+Math.round(dist(f.p,f.mark))+' m'+(a[3]>f.p.y+270?' ↑':f.p.y>Math.max(0,a[3])+380?' ↓':'')
+     const label=$('guide').lastElementChild,text=a[0]+' · '+Math.round(dist(f.p,f.mark))+' m'+(a[3]>f.p.y+270?' ↑':f.p.y>Math.max(0,a[3])+380?' ↓':'')
+     if(label.textContent!==text)label.textContent=text
    }
  }
  addEventListener('resize',()=>resize(pref.quality))
  sync();resize(pref.quality)
- return {keys,joy,ui,pref,pan,get halt(){return paused||!!panel},get preview(){return panel==='hours'},get photo(){return !!f.photo}}
+ return {keys,joy,ui,pref,pan,prepareMap,
+   get destination(){return panel==='map'?(custom||places[selected]):null},
+   get halt(){return paused||!!panel},get preview(){return panel==='hours'},get photo(){return !!f.photo}}
 }

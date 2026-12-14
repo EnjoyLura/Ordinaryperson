@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {depthPrime} from './visibility.js'
 import {createLanternGlow,hooks,lanternLight,approach} from './lanterns.js'
 import {aerial,brokenLight} from './air.js'
 import {contact,cast,footShade} from './shadows.js'
@@ -8,6 +9,7 @@ import {cx,cz,bearing,span,rise,spring,deck,platform,pavilion} from './crossing.
 // All pieces share a local frame and one material. Fine mouldings go into
 // a separate draw range so the whole valley doesn't pay for nearby detail.
 const vertex=/*glsl*/`
+invariant gl_Position;
 attribute vec4 paint;
 uniform float tm;
 varying vec3 wp,nor,p;
@@ -22,6 +24,29 @@ void main(){
   nor=mat3(modelMatrix)*normal;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 }`
+const clipBridge=/*glsl*/`
+  if(cameraPosition.y<0.&&wp.y<-.01)discard;
+  // A low, sideways orbit often runs exactly through a baluster.
+  // Open the foreground rail on that side only. Preserve the sill,
+  // opposite row and the full geometry in the shadow and reflection passes.
+  if(solePoints[0].w>.28&&abs(p.z)>2.05&&cameraPosition.y>.0){
+    vec3 arm=cameraPosition-rider-vec3(0.,1.,0.);
+    vec3 rel=wp-rider-vec3(0.,1.,0.);
+    float zEye=dot(cameraPosition.xz-vec2(${cx},${cz}.),vec2(${-Math.sin(bearing)},${Math.cos(bearing)}));
+    float deckY=p.x<21.?8.35+3.96*cos(.09817477*min(32.,abs(p.x))):${platform};
+    if(p.y>deckY+.184&&zEye*sign(p.z)>2.12&&dot(rel,arm)>0.&&
+        length(rel-arm*clamp(dot(rel,arm)/max(.001,dot(arm,arm)),.0,1.))<2.91)discard;
+  }
+`
+const bridgeDepth=/*glsl*/`
+uniform vec3 rider;
+uniform vec4 solePoints[4];
+varying vec3 wp,p;
+void main(){
+  ${clipBridge}
+  gl_FragColor=vec4(1.);
+}
+`
 const fragment=/*glsl*/`
 ${aerial}
 ${brokenLight}
@@ -41,18 +66,7 @@ float salt(vec2 p){
 }
 void main(){
   if(uCaster>.5){gl_FragColor=vec4(1.);return;}
-  if(cameraPosition.y<0.&&wp.y<-.01)discard;
-  // A low, sideways orbit often runs exactly through a baluster.
-  // Open the foreground rail on that side only. Preserve the sill,
-  // opposite row and the full geometry in the shadow and reflection passes.
-  if(solePoints[0].w>.28&&abs(p.z)>2.05&&cameraPosition.y>.0){
-    vec3 arm=cameraPosition-rider-vec3(0.,1.,0.);
-    vec3 rel=wp-rider-vec3(0.,1.,0.);
-    float zEye=dot(cameraPosition.xz-vec2(${cx},${cz}.),vec2(${-Math.sin(bearing)},${Math.cos(bearing)}));
-    float deckY=p.x<21.?8.35+3.96*cos(.09817477*min(32.,abs(p.x))):${platform};
-    if(p.y>deckY+.184&&zEye*sign(p.z)>2.12&&dot(rel,arm)>0.&&
-        length(rel-arm*clamp(dot(rel,arm)/max(.001,dot(arm,arm)),.0,1.))<2.91)discard;
-  }
+  ${clipBridge}
   vec3 n=normalize(nor)*(gl_FrontFacing?1.:-1.);
   vec3 sun=uSun;
   vec3 view=normalize(cameraPosition-wp);
@@ -421,6 +435,7 @@ export function crossing(scene,uniforms){
    const obj=cast(new T.Mesh(g,mat))
    obj.rotation.y=-bearing
    obj.name='桃溪渡'
+   depthPrime(scene,obj,-3,bridgeDepth)
    obj.position.set(cx,0,cz)
    scene.add(obj)
    return obj

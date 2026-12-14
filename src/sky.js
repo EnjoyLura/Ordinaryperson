@@ -181,10 +181,14 @@ float body(vec3 p, bool detail){
   if(f<-.27) return 0.;
   vec4 cell = textureLod(uNoise,p*.00069+n.a*.057,0.);
   f += .338*(cell.g-.486)+.182*(cell.r-.5);
+  // The remaining [0,1] noise taps can add at most .094652 + .036268.
+  // Skip taps only if the full sum is already outside the density ramp.
   if(detail && f<.22){
+    if(f<-.124)return 0.;
     vec4 edge = textureLod(uNoise,p*.00236+vec3(.1,uTime*.00072,.4)+cell.r*.11,0.);
     f+=.124*(edge.g-.527)+.072*(edge.r-.5);
-    if (uQuality>.5) {
+    if(f<-.029)return 0.;
+    if (uQuality>.5 && f<.189) {
       vec4 turbulence=textureLod(uNoise,p*.00671+edge.r*.09+vec3(0.,uTime*.001,.1),0.);
       f+=.044*(turbulence.g-.528)+.031*(turbulence.a-.5);
     }
@@ -320,6 +324,7 @@ vec4 mountainMist(vec3 ro,vec3 rd,float endT,float xi){
   for(int i=0;i<23;i++){
     float k=span.x+(float(i)+xi)*stepSize;
     vec3 p=ro+rd*k;
+    if(k<=235.||k>=3720.||p.y<117.||p.y>499.)continue;
     float edge=1.-smoothstep(490.,2020.,length(p.xz-vec2(0.,-1450.)));
     if(edge<.003)continue;
     vec3 q=p*vec3(.00029,.00113,.00029)+vec3(-.00056,0.,.00018)*uTime;
@@ -397,7 +402,7 @@ export function createSky(scene,world){
     uQuality:{value:1}, uClip:{value:new T.Vector2()},uDepth:{value:null},
     uTexel:{value:new T.Vector2()},uLayer:{value:layers[0].texture}
   }
-  const projected=new T.WebGLRenderTarget(512,512,{depthBuffer:false})
+  const projected=new T.WebGLRenderTarget(512,512,{depthBuffer:false,format:T.RGFormat})
   const flow=cloudMotion(cloudSampler(u.uNoise.value))
   if(world)world.cloudMotion=flow
   Object.assign(u,flow.uniforms)
@@ -428,7 +433,7 @@ export function createSky(scene,world){
   const march=pass(u,cloudFragment), resolve=pass(u,resolveFragment,15,true)
   march.material.depthTest=false
   return {
-    light,flow,
+    light,flow,passes:[shade,march,resolve],
     coverage:layers[0].texture,
     setHour(hour=startHour,h=1080){light.update(hour);u.uHeight.value=h},
     jitter(frame){u.uShift.value=(frame*.61803398875)%1},

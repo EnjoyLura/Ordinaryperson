@@ -15,7 +15,8 @@ export function cloudTrack(){
  const head=point(),lead=point(),previous=point(),delta=new Vector3(),off=new Vector3()
  const links=Array.from({length:maxLinks*4},()=>new Vector4())
  const low=new Vector3(),high=new Vector3()
- const uniforms={vortexData:{value:links},vortexTotal:{value:0},vortexMin:{value:low},vortexMax:{value:high}}
+ const tail=Array.from({length:maxLinks*2},()=>new Vector3())
+ const uniforms={vortexTail:{value:tail},vortexData:{value:links},vortexTotal:{value:0},vortexMin:{value:low},vortexMax:{value:high}}
  let start=0,size=0,last=0
  const at=i=>history[(start+i)%history.length]
  const append=(p,t,w,vapor)=>{
@@ -108,6 +109,16 @@ export function cloudTrack(){
        measure(best,mid,t);measure(mid,end,t)
      }
      for(let i=0;i<size;i=next[i])pack(get(i),get(next[i]),t)
+   }
+   // Build bounds for every suffix, including disconnected stretches.
+   // Pad each segment once for the float32 uniforms, even far beyond the
+   // map origin. A returning rider can cross an older part of the wake.
+   const guard=.25+Math.max(low.length(),high.length())*2e-6
+   for(let j=uniforms.vortexTotal.value-1;j>=0;j--){
+     const a=links[j*4],b=links[j*4+1],min=tail[2*j],max=tail[2*j+1]
+     min.set(a.x+b.x,a.y+b.y,a.z+b.z)
+     max.copy(min);min.min(a).addScalar(-guard);max.max(a).addScalar(guard)
+     if(j+1<uniforms.vortexTotal.value){min.min(tail[2*j+2]);max.max(tail[2*j+3])}
    }
    low.addScalar(-92);high.addScalar(92)
  }

@@ -36,6 +36,15 @@ float contactShadow(vec3 pos,float bias){
 }
 `
 
+// Only the comparison depth texture is sampled. Keep a single-channel
+// colour attachment for Three's framebuffer, with the original depth
+// precision, filtering and texel count on every shadow map.
+function shadowTarget(){
+ const depth=new T.DepthTexture(2,2,T.UnsignedIntType)
+ depth.compareFunction=T.LessEqualCompare
+ depth.minFilter=depth.magFilter=T.LinearFilter
+ return new T.WebGLRenderTarget(2,2,{format:T.RedFormat,depthTexture:depth})
+}
 export const cast=mesh=>{mesh.layers.enable(3);return mesh}
 export function contactUniforms(scene){
  if(scene.userData.sunDepth)return scene.userData.sunDepth
@@ -43,10 +52,7 @@ export function contactUniforms(scene){
  const cam=new T.OrthographicCamera(-1,1,1,-1,.1,1200)
  cam.position.copy(sun).multiplyScalar(520);cam.lookAt(0,0,0)
  cam.layers.set(3)
- const depth=new T.DepthTexture(2,2,T.UnsignedIntType)
- depth.compareFunction=T.LessEqualCompare
- depth.minFilter=depth.magFilter=T.LinearFilter
- const rt=new T.WebGLRenderTarget(2,2,{depthTexture:depth,depthBuffer:true})
+ const rt=shadowTarget(),depth=rt.depthTexture
  const center=new T.Vector3(),matrix=new T.Matrix4(),region=new T.Vector4(0,0,0,0)
  const uniforms={uSolar:{value:matrix},uShadowRegion:{value:region},uShade:{value:null},uCaster:{value:0}}
  let last=-9
@@ -89,10 +95,7 @@ export function contactUniforms(scene){
 export function figureShadow(root) {
  const sun=new T.Vector3(-.52,.63,-.52).normalize()
  const cam=new T.OrthographicCamera(-1.42,1.42,1.42,-1.42,.1,6.1)
- const depth=new T.DepthTexture(2,2,T.UnsignedIntType)
- depth.compareFunction=T.LessEqualCompare
- depth.minFilter=depth.magFilter=T.LinearFilter
- const rt=new T.WebGLRenderTarget(2,2,{depthTexture:depth,depthBuffer:true})
+ const rt=shadowTarget(),depth=rt.depthTexture
  const center=new T.Vector3(),matrix=new T.Matrix4()
  const uniforms={figLight:{value:sun},figNight:{value:0},figMap:{value:null},figVP:{value:matrix},figShadow:{value:0}}
  let prev=-10,texels=0
@@ -129,10 +132,7 @@ export function grassShadows(scene) {
  const sun=new T.Vector3(-.52,.66,-.52).normalize()
  const center=new T.Vector3()
  cam.position.copy(sun);cam.lookAt(0,0,0);cam.layers.set(5)
- const depth=new T.DepthTexture(2,2,T.UnsignedIntType)
- depth.compareFunction=T.LessEqualCompare
- depth.minFilter=depth.magFilter=T.LinearFilter
- const rt=new T.WebGLRenderTarget(2,2,{depthTexture:depth})
+ const rt=shadowTarget(),depth=rt.depthTexture
  const matrix=new T.Matrix4(),area=new T.Vector4()
  const uniforms={herbMap:{value:null},herbVP:{value:matrix},herbArea:{value:area}}
  let last=-10

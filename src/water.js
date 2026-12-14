@@ -100,6 +100,7 @@ export function attachLake(scene,water,uniforms){
  uniforms.escortEnergy=other.live
  uniforms.movingSurface={value:0}
  const eye=new T.PerspectiveCamera(),forward=new T.Vector3()
+ eye.userData.reflection=true
  const matrix=new T.Matrix4()
  const mirror=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)})
  mirror.texture.name='Lake · planar reflection'
@@ -183,6 +184,7 @@ float front(float gap,float age,float strength,float edge){
 `
 
 export const waterVertex=wake+/*glsl*/`
+invariant gl_Position;
 uniform float movingSurface;
 float displacement(vec4 trail,float edge){
   float gap=length(trail.xy),strength=energy(trail);

@@ -17,7 +17,10 @@ float towerField(vec3 p,bool detail){
   if(c<-.231)return 0.;
   vec4 cell=textureLod(uNoise,advected*.00049+column.r*.079,0.);
   c+=.346*(cell.g-.417)+.163*(cell.r-.5);
-  if(detail){
+  // Rim and erosion together are bounded by [-.12214, .11086].
+  // The density smoothstep is constant beyond these padded limits.
+  if(c<-.088)return 0.;
+  if(detail&&c<.283){
     vec4 rim=textureLod(uNoise,advected*.00152+.17*cell.r+uTime*.0004,0.);
     c+=.114*(rim.g-.52)+.071*(rim.a-.5);
     if(uQuality>.5&&abs(c)<.177)c+=.048*(textureLod(uNoise,advected*.004731+rim.a*.117,0.).g-.57);

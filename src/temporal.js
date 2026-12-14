@@ -111,10 +111,16 @@ export function temporal(options){
    camera.projectionMatrixInverse.copy(m).invert()
    sky.jitter?.(frame)
  }
+ // Only the previous attachment contains live history. Before resolve,
+ // the other one is free at full resolution for the refraction pass.
+ function scratch(target){
+   const next=attachments[frame&1]
+   next.setSize(target.width,target.height)
+   return next
+ }
  function filter(renderer,camera,target,t,p,boost){
-   const current=attachments[frame&1],last=attachments[1-(frame&1)]
+   const current=scratch(target),last=attachments[1-(frame&1)]
    const resized=last.width!==target.width||last.height!==target.height
-   current.setSize(target.width,target.height)
    const eye=camera.position
    const rotation=previousRotation.angleTo(camera.quaternion)
    const travel=previousEye.distanceTo(eye)
@@ -145,5 +151,5 @@ export function temporal(options){
    camera.updateProjectionMatrix()
    return current
  }
- return {begin,filter}
+ return {begin,filter,resolve,scratch}
 }

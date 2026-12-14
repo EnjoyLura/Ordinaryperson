@@ -103,7 +103,18 @@ export function createTrail(scene,other=false){
  const rings=121,count=other?12:14,N=rings*count*2
  const geom=new T.BufferGeometry(),verts=new T.BufferAttribute(new Float32Array(3*N),3)
  const uv=[],indices=[]
+ // The width modulation and the distance envelopes stay fixed on each
+ // strand. Sample them once on the same 121 rings as the moving ribbon.
+ const weave=new Float64Array(rings*count),swell=new Float64Array(rings),tip=new Float64Array(rings)
+ const phaseBase=new Float64Array(count)
+ for(let i=0;i<rings;i++){
+   const u=i/(rings-1)
+   swell[i]=.56+.74*ease(.025,.4,u)
+   tip[i]=ease(.02,.094,u)
+ }
  for(let j=0;j<count;j++)for(let i=0;i<rings;i++){
+    const wave=Math.sin(i/(rings-1)*6.1+j)
+    weave[j*rings+i]=.24+.53*wave*wave
     const a=(j*rings+i)*2
     uv.push(-1,i/(rings-1),j,1,i/(rings-1),j)
     if(i>0)indices.push(a-2,a-1,a,a,a-1,a+1)
@@ -240,6 +251,7 @@ export function createTrail(scene,other=false){
    else samples[0].p.copy(b)
    while(samples.length>2&&samples[samples.length-2].t<t-.725)samples.pop()
    let idx=0
+   for(let j=2;j<count;j++)phaseBase[j]=j*2.39996-t*(1.9+j*.088)
    for(let i=0;i<rings;i++){
      const u=i/(rings-1),travelTime=u*(.372+.628*u),t0=t-travelTime*(.207+.125*travel+.182*boost)
      while(idx+2<samples.length&&samples[idx+1].t>t0)idx++
@@ -258,13 +270,17 @@ export function createTrail(scene,other=false){
      const heat=uniforms.speed.value*ease(0,.051,u)
      const rad=(.078+.174*travel+.072*speed+.065*boost)*(1+u*.96+glow*1.43)*(1+.109*heat*Math.sin(52*u-10*t))
      for(let j=0;j<count;j++){
-       const l=(j*rings+i)*2,phase=j*2.39996-t*(1.9+j*.088)+u*(6.88+j*.913)+Math.sin(u*12.-t*4.+j)*.34
-       const curl=.73*Math.sin(21*u-t*6+j*1.321)+.26*Math.sin(15*u-t*3.1+j*7)
-       const off=j<2?0:rad*(.64+.118*j)*(.24+.53*Math.sin(u*6.1+j)*Math.sin(u*6.1+j))*(.56+.74*ease(.025,.4,u)+heat*ease(.02,.094,u)*(.71+.49*curl))
+       const k=j*rings+i,l=k*2
+       p.copy(line[i])
+       if(j>=2){
+         const phase=phaseBase[j]+u*(6.88+j*.913)+Math.sin(u*12.-t*4.+j)*.34
+         const curl=.73*Math.sin(21*u-t*6+j*1.321)+.26*Math.sin(15*u-t*3.1+j*7)
+         const off=rad*(.64+.118*j)*weave[k]*(swell[i]+heat*tip[i]*(.71+.49*curl))
+         const spin=phase+heat*(1.54*curl+.053*j+3.76*u)
+         p.addScaledVector(right,off*Math.sin(spin)).addScaledVector(up,off*Math.cos(spin))
+       }
        const w=j===0?rad*2.29:j===1?rad*(.508-.187*heat):j<4?rad*(.612-.19*heat):
          (j>9?rad*(.067+.114*heat):.008+.0135*speed+.014*heat)*(1.-u*.61)
-       const spin=phase+heat*(1.54*curl+.053*j+3.76*u)
-       p.copy(line[i]).addScaledVector(right,off*Math.sin(spin)).addScaledVector(up,off*Math.cos(spin))
        verts.setXYZ(l,p.x-w*r.x,p.y-w*r.y,p.z-w*r.z)
        verts.setXYZ(l+1,p.x+w*r.x,p.y+w*r.y,p.z+w*r.z)
      }

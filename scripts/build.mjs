@@ -20,11 +20,19 @@ for(const n of assets){
  inline[n]='data:'+types[n.split('.').pop()]+';base64,'+data.toString('base64')
 }
 const src=file('game.js',js)
-const version=sha(JSON.stringify(urls)+html+css+src+notice).slice(0,14)
+// Let the browser request the largest map files while the game module is
+// downloading. Keep these link hints out of the self-contained HTML.
+const hints=[
+ '<link rel="preload" as="script" href="'+src+'">',
+ '<link rel="preload" as="fetch" crossorigin="anonymous" href="'+urls['relief.bin']+'">',
+ ...['canopy.webp','sun.webp','basin.webp','biomes.webp'].map(name=>
+   '<link rel="preload" as="image" href="'+urls[name]+'">')
+].join('\n')
+const version=sha(JSON.stringify(urls)+html+css+src+notice+hints).slice(0,14)
 function packageHTML(urls,game){
  const style=css.replace(/@([a-z]+\.woff2)/g,(_,key)=>urls[key])
  const info={version,assets:Object.fromEntries(Object.entries(urls).filter(([k])=>!k.endsWith('.woff2')))}
- return html.replace('/*STYLE*/',()=>style).replace('/*META*/',()=>'window.JIANYOU='+JSON.stringify(info)).replace('<!--GAME-->',()=>game)
+ return html.replace('<!--PRELOAD-->',()=>urls===inline?'':hints).replace('/*STYLE*/',()=>style).replace('/*META*/',()=>'window.JIANYOU='+JSON.stringify(info)).replace('<!--GAME-->',()=>game)
 }
 write('index.html',packageHTML(urls,'<script src="'+src+'"></script>'))
 write('.nojekyll','')
