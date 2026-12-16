@@ -1,5 +1,6 @@
 // Browser half of the offline renderer. It uses the same geometry, materials,
 // sky, water, wind and flight effects as the game, without mounting its UI.
+import {recorder} from './shutter.js'
 import * as T from 'three'
 import {createPipeline} from '../src/pipeline.js'
 import {landscape} from '../src/landscape.js'
@@ -21,38 +22,6 @@ const gl=renderer.getContext()
 const info=gl.getExtension('WEBGL_debug_renderer_info')
 console.log('WebGL',info&&gl.getParameter(info.UNMASKED_RENDERER_WEBGL),canvas.width,canvas.height)
 
-// Each exposure uses fresh sub-frame simulations with the game's projection
-// jitter. Combine on the GPU in linear light, prior to the only readback.
-function shutter(samples){
- const uniforms={gain:{value:1}}
- const frames=Array.from({length:samples},(_,i)=>{
-   const tex=new T.FramebufferTexture(canvas.width,canvas.height)
-   uniforms['frame'+i]={value:tex}
-   return tex
- })
- const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-   depthTest:false,depthWrite:false,uniforms,
-   vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-   fragmentShader:`
-     uniform float gain;
-     ${frames.map((_,i)=>'uniform sampler2D frame'+i+';').join('\n')}
-     void main(){
-       ivec2 p=ivec2(gl_FragCoord.xy);
-       vec3 sum=vec3(0.);
-       ${frames.map((_,i)=>'sum+=pow(texelFetch(frame'+i+',p,0).rgb,vec3(2.2));').join('\n')}
-       gl_FragColor=vec4(gain*pow(sum/${samples}.,vec3(1./2.2)),1.);
-     }`
- }))
- quad.frustumCulled=false
- return (index,gain)=>{
-   renderer.copyFramebufferToTexture(frames[index])
-   if(index===samples-1){
-     uniforms.gain.value=gain
-     renderer.render(quad,camera)
-   }
- }
-}
-
 async function init(){
  const world=await loadWorld(()=>{})
  const sky=createSky(scene,world),land=landscape(scene,world)
@@ -63,7 +32,6 @@ async function init(){
  const trails=[createTrail(fx),createTrail(fx,true)]
  const head=new T.Vector3()
  let then,alignment,clearance
- const passes=new Map()
 
  function draw(plan,refresh=false,simulate=false){
    const {eye,yaw,pitch,fov,roll=0,riders=[],hour,t}=plan
@@ -143,34 +111,19 @@ async function init(){
    return canvas.toDataURL('image/jpeg',.975).split(',')[1]
  }
 
- window.expose=async({url,index,count,offset,samples})=>{
+ window.expose=recorder(canvas,renderer,camera,(index,offset,samples)=>{
    const shot=shots[index]
-   if(!passes.has(samples))passes.set(samples,shutter(samples))
-   const collect=passes.get(samples)
-   const pixels=new Uint8Array(canvas.width*canvas.height*4)
-   let pending=Promise.resolve()
    prime(shot,offset,60)
-   for(let i=0;i<count;i++){
-     const frame=offset+i,time=shot.start+frame/fps
-     const gain=ease(0,.54,time)*(1-ease(58.57,59.98,time))
-     for(let j=0;j<samples;j++){
+   return {
+     draw(frame,j){
+       const time=shot.start+frame/fps
        const sub=((j+.5)/samples-.5)*.57
        draw(shot.at(frame+sub))
-       collect(j,gain)
-     }
-     gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
-     const err=gl.getError()
-     if(err!==gl.NO_ERROR)throw Error('GL error '+err+' on frame '+frame)
-     await pending
-     // A Blob keeps the raw image out of the browser automation event log.
-     if(i%4===3)window.gc?.()
-     pending=fetch(url+i,{method:'POST',body:new Blob([pixels])}).then(res=>{
-       if(!res.ok)throw Error('Frame rejected '+frame)
-     })
+       return ease(0,.54,time)*(1-ease(58.57,59.98,time))
+     },
+     stats:()=>({clearance,alignment:shot.at(offset).riders.length?alignment:null})
    }
-   await pending
-   return {clearance,alignment:shot.at(offset).riders.length?alignment:null}
- }
+ })
  window.ready=[canvas.width,canvas.height]
 }
 init().catch(e=>{console.error(e.stack||e.message);window.ready=[]})

@@ -28,6 +28,7 @@
     "test:touch": "node scripts/playtest.mjs touch --touch",
     "film": "node scripts/film.mjs",
     "film:scenery": "node scripts/scenery.mjs",
+    "film:soar": "node scripts/scenery.mjs --soar",
     "film:walk": "node scripts/film.mjs --walk",
     "film:flight": "node scripts/film.mjs --flight",
     "film:clouds": "node scripts/film.mjs --clouds"

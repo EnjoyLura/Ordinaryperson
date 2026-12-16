@@ -133,6 +133,12 @@ node scripts/compare-frames.mjs work/before.html outputs/Jianyou.html
 
 录制使用本机 Chrome 的 WebGL 2 和 FFmpeg。可用 `FFMPEG` 环境变量指定编码器路径。各片独立混音，成片会完整解码验证。游戏运行时无需这些视频。
 
+**《一剑乘风》4K 实机飞行篇**　`npm run film:soar` 录制横屏版，`npm run film:soar -- --vertical` 按竖屏机位重新录制。输出为 `outputs/Jianyou-Soar-4K60.mp4`（3840 × 2160）和 `outputs/Jianyou-Soar-Vertical-4K60.mp4`（2160 × 3840）。两版各 60 秒、3600 帧，采用 H.264、BT.709 和 48 kHz 立体声 AAC。脚本会从成片中各提取一帧，保存成同目录的 `-Cover.jpg` 封面。
+
+- 14 个空中镜头用游戏的飞行控制器重放操作，按镜头调整跟拍角度、距离和速度。仅开场有一次音爆，各镜头内保持同一飞行形态。片尾双人并肩御剑，连续跟拍 9 秒，最后约 2 秒随音乐淡出。录制时还会检查两位角色的朝向。每帧在游戏引擎内采样 6 至 10 次。此流程离线运行，独立于游戏内 F9 录屏。
+- 混音使用下方风景篇的 Python 依赖和同一首《凌风引》。按 80 BPM 编排，结合花海冲刺、掠水、雨声和穿云时刻制作立体声音效。
+- 加 `--edges` 预览构图，`--resume` 从已完成的镜头继续，`--shot=1,14` 重拍首尾，`--join` 拼接和验证。竖屏的每一步都带上 `--vertical`。两套素材分别保存在 `work/soar/` 和 `work/soar-vertical/`。
+
 **《一日山河》4K 风景篇**　`npm run film:scenery` 生成 `outputs/Jianyou-Scenery-4K.mp4`。全片 60 秒，3840 × 2160，60 帧每秒，H.264 和 48 kHz 立体声 AAC。13 个无界面镜头从破晓到星夜，纯风景时长 50.4 秒。贴湖御剑与云海同行两段会在每次采样时检查两位角色各自的头部朝向。
 
 - 需要 Python 3、NumPy、SciPy 和 soundfile。可用 `PYTHON` 指定解释器。混音优先使用 `scripts/music.py` 生成的 `work/flight.wav`，也可直接使用仓库内的 `assets/flight.mp3`。

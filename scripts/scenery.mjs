@@ -1,4 +1,4 @@
-// Render the landscape edition, independent of the live game server.
+// Render the landscape or flight edition, independent of the live game server.
 import {build} from 'esbuild'
 import {chromium} from 'playwright-core'
 import {mkdirSync,readFileSync,writeFileSync,readdirSync,renameSync,existsSync} from 'node:fs'
@@ -8,20 +8,25 @@ import {createServer} from 'node:http'
 import {once} from 'node:events'
 import {randomUUID} from 'node:crypto'
 import {parseArgs} from 'node:util'
-import {shots,fps} from './scenery-plan.js'
+import {shots as landscapes,fps} from './scenery-plan.js'
+import {shots as flights} from './soar-plan.js'
 
 process.chdir(fileURLToPath(new URL('..',import.meta.url)))
 const flag={type:'boolean'},arg={type:'string'}
 const {values:options}=parseArgs({options:{
  sample:flag,edges:flag,full:flag,study:arg,bench:flag,shot:arg,
- samples:arg,resume:flag,join:flag,offset:arg
+ soar:flag,vertical:flag,samples:arg,resume:flag,join:flag,offset:arg
 }})
-const {sample,edges,study,bench}=options
+const {sample,edges,study,bench,soar,vertical}=options
+if(vertical&&!soar||soar&&study)throw Error('Use --vertical with --soar and --study with the landscape edition')
+const shots=soar?flights:landscapes
 const preview=sample||edges||study
-const width=preview&&!options.full?1440:3840,height=width*9/16
+const long=preview&&!options.full?1440:3840,short=long*9/16
+const [width,height]=vertical?[short,long]:[long,short]
 const samples=Number(options.samples??4)
 const ffmpeg=process.env.FFMPEG||'ffmpeg'
-const dir='work/scenery',stem=i=>dir+'/'+String(i+1).padStart(2,'0')
+const edition=soar?'soar':'scenery'
+const dir='work/'+edition+(vertical?'-vertical':''),stem=i=>dir+'/'+String(i+1).padStart(2,'0')
 const selected=options.shot?options.shot.split(',').map(s=>shots[Number(s)-1]):bench?[shots[6]]:shots
 if(selected.includes(undefined)||!Number.isInteger(samples)||samples<1||samples>12)throw Error('Invalid shot or sample count')
 if(shots.reduce((t,s)=>t+s.frames,0)!==60*fps)throw Error('Cut length')
@@ -31,7 +36,7 @@ if(!preview&&!bench&&(!options.shot||options.join))await finish()
 
 async function capture(){
  const assets=Object.fromEntries(readdirSync('assets').map(f=>[f,'../../assets/'+f]))
- const js=(await build({entryPoints:['scripts/scenery-camera.js'],bundle:true,write:false})).outputFiles[0].text
+ const js=(await build({entryPoints:['scripts/'+edition+'-camera.js'],bundle:true,write:false})).outputFiles[0].text
  const pageFile=dir+'/capture.html'
  writeFileSync(pageFile,'<!doctype html><meta charset="utf-8"><canvas></canvas><script>window.JIANYOU='+
    JSON.stringify({assets})+'</script><script>'+js+'</script>')
@@ -64,14 +69,14 @@ async function capture(){
      const {index,name,frames}=shot,file=stem(index)
      console.log(index+1,name)
      if(preview){
-       const list=edges?[1,Math.floor(frames/2),frames-2]:[Math.floor(frames/2)]
+       const list=edges?(soar?[0,.19,.44,.71,.995].map(x=>Math.floor(x*frames)):[1,Math.floor(frames/2),frames-2]):[Math.floor(frames/2)]
        for(const n of list)await still(file+(edges?'-'+list.indexOf(n):''),{index,frame:n})
      }else if(!options.resume||!existsSync(file+'.mp4')){
        const count=bench?Math.min(60,frames):frames
        const offset=bench?Number(options.offset??Math.floor((frames-count)*.5)):0
        // Resolve a full twelve-position jitter cycle for petals and spray
        // passing very close to the lens.
-       const passes=options.samples===undefined&&[1,6].includes(index)?12:samples
+       const passes=options.samples===undefined?(soar?shot.samples:[1,6].includes(index)?12:samples):samples
        await record(page,bench?file+'-bench':file,{index,count,offset,samples:passes})
      }
      if(error)throw error
@@ -88,9 +93,9 @@ async function record(page,file,job){
    '-video_size',width+'x'+height,'-framerate',String(fps),'-i','pipe:0',
    '-an','-vf','vflip,scale=iw:ih:flags=lanczos+accurate_rnd+full_chroma_int+full_chroma_inp:in_range=full:out_range=tv:out_color_matrix=bt709,setsar=1,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv',
    '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
-   '-c:v','libx264','-preset','slow','-crf','16','-profile:v','high','-level:v','5.2',
+   '-c:v','libx264','-preset',soar?'medium':'slow','-crf',soar?'16.5':'16','-profile:v','high','-level:v','5.2',
    '-x264-params','ref=4:bframes=4:aq-mode=3:rc-lookahead=45:colorprim=bt709:transfer=bt709:colormatrix=bt709','-g','120',
-   '-maxrate','125M','-bufsize','100M','-video_track_timescale','60000',file+'.partial.mp4'
+   '-maxrate',soar?'105M':'125M','-bufsize','100M','-video_track_timescale','60000',file+'.partial.mp4'
  ]
  const proc=spawn(ffmpeg,args,{stdio:['pipe','ignore','inherit'],windowsHide:true})
  let fatal,received=0
@@ -159,25 +164,25 @@ async function run(command,args){
 async function finish(){
  const playlist=dir+'/cuts.ffconcat'
  const movie=dir+'/master.mp4'
- const output='outputs/Jianyou-Scenery-4K.mp4'
+ const output=soar?'outputs/Jianyou-Soar-'+(vertical?'Vertical-':'')+'4K60.mp4':'outputs/Jianyou-Scenery-4K.mp4'
  const files=shots.map(({index})=>{
    const file=stem(index)+'.mp4'
    if(!existsSync(file))throw Error('Missing '+file)
    return "file '"+file.split('/').pop()+"'"
  })
  writeFileSync(playlist,'ffconcat version 1.0\n'+files.join('\n')+'\n')
- console.log((await run(process.env.PYTHON||'python',['-X','utf8','scripts/scenery-sound.py'])).trim())
+ console.log((await run(process.env.PYTHON||'python',['-X','utf8','scripts/'+edition+'-sound.py',dir])).trim())
  await run(ffmpeg,['-hide_banner','-v','error','-xerror','-y','-f','concat','-i',playlist,
    '-i',dir+'/score.wav','-map','0:v:0','-map','1:a:0','-map_metadata','-1','-c:v','copy',
    '-c:a','aac','-ar','48000','-ac','2','-b:a','320k','-t','60',
    '-movie_timescale','60000','-video_track_timescale','60000','-movflags','+faststart',
-   '-metadata','title=剑游 · 凌虚　|　一日山河','-metadata','comment=山河风景篇 · 配乐《凌风引》',movie])
+   '-metadata',soar?'title=剑游 · 一剑乘风':'title=剑游 · 凌虚　|　一日山河','-metadata',soar?'comment=实机飞行 · 配乐《凌风引》':'comment=山河风景篇 · 配乐《凌风引》',movie])
  console.log('Checking decoded video timestamps and audio...')
  const info=await run(ffmpeg,['-hide_banner','-nostats','-xerror','-i',movie,
    '-map','0:v:0','-map','0:a:0','-vf','showinfo=checksum=0',
    '-af','ebur128=peak=true:framelog=verbose','-fps_mode','passthrough','-f','null','-'])
- const timeline=[...info.matchAll(/ n:\s*(\d+) pts:\s*(-?\d+) pts_time:.*? s:3840x2160 /g)]
- if(timeline.length!==60*fps||timeline.some(([,n,p],i)=>Number(n)!==i||Number(p)!==1000*i))
+ const timeline=[...info.matchAll(/ n:\s*(\d+) pts:\s*(-?\d+) pts_time:.*? s:(\d+x\d+) /g)]
+ if(timeline.length!==60*fps||timeline.some(([,n,p,size],i)=>size!==width+'x'+height||Number(n)!==i||Number(p)!==1000*i))
    throw Error('Invalid frame timings or resolution, decoded '+timeline.length+' frames')
  if(!info.includes('Duration: 00:01:00.00, start: 0.000000')||!info.includes('48000 Hz, stereo')||
     !info.includes('yuv420p(tv, bt709, progressive)')||!info.includes('60 fps'))
@@ -186,6 +191,16 @@ async function finish(){
  const peak=Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(info)?.[1])
  if(!(level>-20&&level<-12&&peak<-1))throw Error('Check audio: '+level+' LUFS, '+peak+' dBTP')
  mkdirSync('outputs',{recursive:true})
+ if(soar){
+   // Keep the cover true to the encoded file. Pick the petal wake or the
+   // two swords over the sunset cloud bank in the composition each suits.
+   const frame=vertical?50:Math.round((shots.at(-1).start+3.62)*fps)
+   const cover=dir+'/cover.jpg'
+   await run(ffmpeg,['-v','error','-y','-ss',(frame/fps).toFixed(6),'-i',movie,
+     '-an','-frames:v','1','-vf','scale=iw:ih:in_color_matrix=bt709:out_color_matrix=bt601:in_range=tv:out_range=full:flags=bicubic+accurate_rnd+full_chroma_int,format=yuvj444p',
+     '-q:v','1','-update','1',cover])
+   renameSync(cover,output.replace(/\.mp4$/,'-Cover.jpg'))
+ }
  renameSync(movie,output)
  console.log('Verified',timeline.length,'frames,',level,'LUFS,',peak,'dBTP in',output)
 }
