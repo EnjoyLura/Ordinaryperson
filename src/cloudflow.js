@@ -145,7 +145,7 @@ export function cloudMotion(sample){
    }else state.age+=dt
    const {x,y,z}=p
    const valid=y>540&&y<3050
-   const read=(dx,dy,dz)=>sample(x+dx,y+dy,z+dz,t)
+   const read=(dx,dy,dz)=>sample(x+dx,y+dy,z+dz,t,1,f.weather?.cover||0)
    let density=0,near=0
    if(valid){
      density=read(0,0,0)*.38+(read(6,3,-3)+read(-6,-3,3))*.21+

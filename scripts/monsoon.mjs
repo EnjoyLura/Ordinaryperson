@@ -100,7 +100,7 @@ async function desktop(){
    await select(i);await fly('go')
    await keyboard.down('Shift')
    await wait(768)
-   assert(Math.abs(+await txt('#velocity')-138)<=2)
+   assert(Math.abs(+await txt('#velocity')-96.53)<=2)
    await shot('paired-'+name)
    await keyboard.up('Shift')
    await wait(1247)

@@ -87,7 +87,7 @@ test('Map arrival clears the arch at cruise and boost, in both forms and at low 
    const {flight:f,camera,friend}=pilot()
    f.light=light;f.jump(6)
    const keys=new Set([fast?'ShiftLeft':'KeyW'])
-   for(let i=0;i<6*hz;i++){
+   for(let i=0;i<9*hz;i++){
      f.step(1/hz,keys,idle)
      const p=f.p
      assert(Math.abs(across(p.x,p.z))<.01)

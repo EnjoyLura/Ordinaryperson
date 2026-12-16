@@ -119,5 +119,5 @@ export function aimLens(uniforms,day,camera,depth,clouds){
  const x=dir.x*f/camera.aspect,y=dir.y*f
  const mask=1-T.MathUtils.smoothstep(Math.max(Math.abs(x),Math.abs(y)),.38,.519)
  const power=T.MathUtils.smoothstep(-dir.z,.68,.969)
- disc.set(x+.5,y+.5,height*mask*power,(.014+.005*day.climate.value.z)*f)
+ disc.set(x+.5,y+.5,height*mask*power*(1-T.MathUtils.smoothstep(day.weatherFront?.value.y||0,.22,.96)),(.014+.005*day.climate.value.z)*f)
 }

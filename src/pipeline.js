@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {lensVertex,lensFragment,lensUniforms,aimLens} from './sunlens.js'
+import {precipitation} from './precipitation.js'
 import {temporal} from './temporal.js'
 import {sunbreak,breakUniforms,setBreak} from './sunbreak.js'
 const vs=`varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -138,6 +139,7 @@ export function createPipeline(canvas){
  renderer.setClearAlpha(0)
  const scene=new T.Scene(), fx=new T.Scene()
  scene.matrixAutoUpdate=fx.matrixAutoUpdate=false
+ const fall=precipitation(fx)
  const camera=new T.PerspectiveCamera(56,1,.12,24000)
  scene.fog=new T.FogExp2(0xb0d6ee,.00046)
  const sun=new T.DirectionalLight(0xffefd3,2.4)
@@ -171,8 +173,9 @@ export function createPipeline(canvas){
  }
  const focus=new T.Vector3(),colour=new T.Color()
  function render(sky,t,p,boost,pulse,state){
-   sky.setHour(state?.hour,target.height)
+   sky.setHour(state?.hour,target.height,state?.weather)
    const day=sky.light.uniforms
+   fall(state,quality,target.height,day,camera,scene.userData)
    sun.position.copy(day.uSun.value)
    sun.color.set(0xffefd3).multiply(colour.setFromVector3(day.keyLight.value))
    ambient.color.set(0xfff9f2).multiply(colour.setFromVector3(day.skyFill.value))

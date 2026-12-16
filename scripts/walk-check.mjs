@@ -90,6 +90,7 @@ async function desktop(){
  await press('p');await press('q');await pause(450);await shot('portrait');await press('p')
  await press('y')
  await page.locator('[data-moment="2"]').click()
+ await page.waitForFunction(()=>document.querySelector('#clock').getAttribute('aria-busy')==='false',null,{timeout:17500})
  await page.locator('#look').click()
  await page.locator('#hours .done').click()
  await pause(430);await shot('walking-sun')
@@ -117,7 +118,7 @@ async function desktop(){
  await shot('shore')
  await select(5,false)
  assert.equal(await value('#score'),'8 / 8')
- for(const [modeName,limit] of [['御剑',106],['遁光',138]]){
+ for(const [modeName,limit] of [['御剑',74],['遁光',97]]){
    if(modeName==='遁光'){await press('q');await pause(1600)}
    await mode(modeName)
    await keyboard.down('Shift');await speed(limit,limit)

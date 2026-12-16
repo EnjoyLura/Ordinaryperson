@@ -1,19 +1,70 @@
 import {sunPath} from './daylight.js'
 import {proximity} from './aerodynamics.js'
 import {waterSound} from './cascades.js'
-import {along,across,site,pavilion,platform,nearby} from './crossing.js'
+import {along,across,site,pavilion,platform,nearby,soffit} from './crossing.js'
 import {ease} from './world.js'
 const [bellX,bellZ]=site(pavilion,0)
 export function audioEngine(settings,world){
  let ctx,master,noise,wind,windVolume,windTone,track,trackVolume,water,spray,rustle,hollow,bell
  const sun=sunPath(12)
- let gesture
+ let gesture,shower,patters,rainLeaf,rainWater,capturing=false
+ // A temporary branch of the game mix. Never request a microphone or a
+ // system capture stream, and leave the speaker path connected on stop.
+ function capture(){
+   if(!ctx?.createMediaStreamDestination)return null
+   const destination=ctx.createMediaStreamDestination()
+   const audio=destination.stream.getAudioTracks()[0]
+   if(!audio)return null
+   master.connect(destination);capturing=true
+   return {track:audio,release(){
+     master.disconnect(destination)
+     capturing=false;audio.stop()
+     if(document.hidden)ctx.suspend()
+   }}
+ }
  function layer(type,hz,output=master){
    let src=ctx.createBufferSource(),tone=ctx.createBiquadFilter(),vol=ctx.createGain()
    src.buffer=noise;src.loop=true;tone.type=type;tone.frequency.value=hz;vol.gain.value=0
    src.connect(tone).connect(vol).connect(output)
    src.start(0,Math.random()*2)
    return [src,tone,vol]
+ }
+ // Individual rain contacts sit below a diffuse bed. Slightly different
+ // loop lengths keep the water taps and leaf patter from repeating together.
+ function contacts(pool){
+   const rate=ctx.sampleRate,size=Math.ceil((pool?7.76:8.83)*rate)
+   const buffer=ctx.createBuffer(2,size,rate)
+   const player=ctx.createBufferSource(),level=ctx.createGain()
+   level.gain.value=0
+   let i=0
+   const count=pool?223:432
+   // Spread synthesis across the approach of the front. A first shower
+   // must not stall the renderer while creating several seconds of audio.
+   function fill(){
+     const end=performance.now()+.71
+     while(i<2*count){
+       const samples=buffer.getChannelData(i++%2)
+       const start=Math.floor(Math.random()*size)
+       const pitch=(pool?660:1320)*(1+2.1*Math.random())*Math.PI*2/rate
+       const strength=.14+.73*Math.random()**3
+       const decay=Math.exp(-1/(rate*(.004+Math.random()*.013)))
+       let env=strength,phase=0,low=0
+       for(let j=0;env>.0017;j++){
+         const attack=Math.min(1,j/(rate*.0014))
+         env*=decay
+         const noise=Math.random()*2-1
+         low+=.31*(noise-low)
+         phase+=pitch*(1+(pool?9:-4)*j/rate)
+         const value=pool?.48*Math.sin(phase)+.37*low:.74*(noise-low)+.14*Math.sin(phase)
+         samples[(start+j)%size]+=value*attack*env
+       }
+       if(performance.now()>=end){requestAnimationFrame(fill);return}
+     }
+     player.buffer=buffer;player.loop=true
+     player.connect(level).connect(master);player.start()
+   }
+   requestAnimationFrame(fill)
+   return level.gain
  }
  function sync(){
    if(!ctx)return
@@ -95,7 +146,7 @@ export function audioEngine(settings,world){
    const offset=(g.x-f.p.x)*Math.cos(az)+(g.z-f.p.z)*Math.sin(az)
    pan.pan.value=Math.tanh(.42*offset+.062*g.stepSide)
    pan.connect(master)
-   const landing=g.impact>.56,hard=g.stone,snow=g.y>884
+   const landing=g.impact>.56,hard=g.stone,snow=g.y>884||f.weather?.frost>.51
    const scale=(id?.39:1)*(landing?1.47:.86+.33*g.run)*(.92+.16*Math.random())
    const pitch=.91+.147*Math.random()+.034*g.stepSide
    function scuff(offset,freq,amp,duration,attack,type='bandpass'){
@@ -115,7 +166,7 @@ export function audioEngine(settings,world){
    else if(landing)tone(101,42,.196,.049*scale,.003,pan)
  }
  let bird=4,nextBell=0,lastCrossing=0
- function update(f,dt,paused){
+ function update(f,dt,paused,preview=false){
    if(!ctx)return
    const t=f.clock
    const {x,y,z}=f.p
@@ -164,9 +215,33 @@ export function audioEngine(settings,world){
          tone(hz,hz*1.001,2.3,.029*gain,.058+i*.077)
      }
    }
-   windVolume.gain.setTargetAtTime(paused?.003:.037+.012*Math.sin(t*.85)+Math.min(.13,f.speed*.002)+.239*f.boost+.236*windInCloud,ctx.currentTime,.12)
-   windTone.frequency.setTargetAtTime((390+Math.min(977,f.speed*6)+Math.sin(t*3)*88)*(1-.63*windInCloud)+781*(cloud?.light||0),ctx.currentTime,.108)
-   if(!paused&&!settings.muted&&t>bird&&f.p.y<500&&f.speed<42){
+   let rain=paused&&!preview?0:f.weather?.rain||0
+   const snow=f.weather?.snow||0
+   if(rain&&nearby(x,z)){
+     const u=across(x,z),v=Math.abs(along(x,z))
+     const arch=(1-ease(2.87,4.66,v))*(1-ease(soffit(u),soffit(u)+1.46,y))
+     const roof=(1-ease(3.49,5.19,Math.max(Math.abs(u-pavilion),v)))*(1-ease(platform+6,platform+7.2,y))
+     rain*=1-.76*Math.max(arch,roof)
+   }
+   if((rain||f.weather?.index===2)&&!shower){
+     shower=layer('bandpass',1370)[2]
+     patters=layer('highpass',4300)[2]
+     rainLeaf=contacts(false);rainWater=contacts(true)
+   }
+   if(shower){
+     const ground=rain?world.height(x,z):0
+     const close=rain*(1-ease(3,39,y-Math.max(0,ground)))
+     const foliage=rain?world.forest(x,z):0
+     const lake=1-ease(-.14,.21,ground)
+     const clock=f.weather.time
+     rainWater.setTargetAtTime(.172*close*lake,ctx.currentTime,.21)
+     rainLeaf.setTargetAtTime((.061+.067*foliage)*close*(1-lake),ctx.currentTime,.16)
+     shower.gain.setTargetAtTime(rain*(.054+.009*Math.sin(.95*clock)),ctx.currentTime,.19)
+     patters.gain.setTargetAtTime(rain*(.012+.002*Math.sin(1.6*clock+.4)),ctx.currentTime,.17)
+   }
+   windVolume.gain.setTargetAtTime(paused?.003:.037+.023*rain+.035*snow+.012*Math.sin(t*.85)+Math.min(.13,f.speed*.002)+.239*f.boost+.236*windInCloud,ctx.currentTime,.12)
+   windTone.frequency.setTargetAtTime((390+98*rain-67*snow+Math.min(977,f.speed*6)+Math.sin(t*3)*88)*(1-.63*windInCloud)+781*(cloud?.light||0),ctx.currentTime,.108)
+   if(!paused&&!settings.muted&&rain+snow<.3&&t>bird&&f.p.y<500&&f.speed<42){
      const height=sunPath(f.hour,sun).y
      if(height<-.063){
        // Short, separated calls leave the night sky quiet at altitude.
@@ -181,5 +256,12 @@ export function audioEngine(settings,world){
      }
    }
  }
- return {start,sync,cue,update,suspend:()=>ctx?.suspend(),resume:()=>ctx?.resume()}
+ function suspend(){
+   // Suspending the audio clock as well as MediaRecorder can remove the
+   // background interval twice from an AAC track. Keep a silent clock.
+   if(capturing)master.gain.setTargetAtTime(0,ctx.currentTime,.015)
+   else ctx?.suspend()
+ }
+ function resume(){ctx?.resume();sync()}
+ return {start,sync,cue,update,capture,suspend,resume}
 }

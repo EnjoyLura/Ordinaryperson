@@ -20,6 +20,7 @@
     "test:features": "node scripts/features.mjs",
     "test:journey": "node scripts/journey.mjs",
     "test:benchmark": "node scripts/benchmark.mjs",
+    "test:weather": "node scripts/weather-record.mjs",
     "test:daybreak": "node scripts/daybreak.mjs",
     "test:walk": "node scripts/walk-check.mjs",
     "test:clouds": "node scripts/monsoon.mjs",

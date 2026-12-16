@@ -40,19 +40,19 @@ test('Mode reversals preserve momentum and the same intermediate gesture across 
  const {f,advance}=simulation()
  f.jump(2)
  advance(1,dash)
- near(f.speed,106.4,.01)
+ near(f.speed,74.48,.01)
  f.light=true
  advance(.1,dash)
- assert(f.flight<.04&&f.speed<107.1)
+ assert(f.flight<.04&&f.speed<74.97)
  advance(.2,dash)
- assert(f.flight>.32&&f.flight<.56&&f.speed>107.1&&f.speed<122.5)
+ assert(f.flight>.32&&f.flight<.56&&f.speed>74.97&&f.speed<85.75)
  advance(.7,dash)
- near(f.speed,137.9,.03)
+ near(f.speed,96.53,.03)
  f.light=false
  advance(.13,dash)
- assert(f.dive>.91&&f.speed>136.5)
+ assert(f.dive>.91&&f.speed>95.55)
  advance(1,dash)
- near(f.speed,106.4,.03)
+ near(f.speed,74.48,.03)
  assert.equal(f.launches,1)
 })
 test('Braking eases into an upright hover and a deliberate sun-facing stop clears the old lean',()=>{
@@ -276,7 +276,7 @@ test('The real seeded cloud volume covers both entrances, including the default 
      advance(.3)
      const target=f.look
      let peak=0,inside=0
-     for(let i=0;i<420;i++){
+     for(let i=0;i<600;i++){
        f.step(1/60,up,joy)
        peak=Math.max(peak,f.cloud.edge)
        inside=Math.max(inside,f.cloud.inside)
@@ -292,7 +292,7 @@ test('The real seeded cloud volume covers both entrances, including the default 
    advance(.5)
    assert.equal(flow.uniforms.vortexTotal.value,0)
    let active=0
-   for(let i=0;i<288;i++){
+   for(let i=0;i<412;i++){
      f.step(1/60,dash,joy)
      if(f.cloud.wind>.28&&flow.uniforms.vortexTotal.value>1)active++
    }

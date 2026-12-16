@@ -114,6 +114,7 @@ void main(){
     float terrain=texture2D(relief,(p.xz+4610.)/9216.).r;
     p.y+=clamp(terrain-origin.y,-.7,.7)*mix(.63,1.,above);
     p.y+=above*.023;
+    wind+=weatherSurface.z*(.84+.97*wind);
     p.x += h*uv.y*uv.y*(.21*wind+.18*sc.x)*(1.-bed);
     p.z += h*uv.y*uv.y*(.06*wind+.09*sc.y)*(1.-bed);
     vFx.x = 4. + (spec==0. || spec==3. ? 0.: (bed>.5?3.:(density<.28?2.:1.)));
@@ -140,6 +141,10 @@ void main(){
     float canopyShade=texture2D(treeCover,(origin.xz+4610.)/9216.).r;
     vColor*=mix(vec3(1.),vec3(.49,.62,.79),max(canopyShade*.7,1.-contactShadow(p,.00013)));
     vColor*=.875+.086*sc.y+.14*uv.y+.036*wind;
+    if(weatherSurface.y>0.){
+      float ambient=.58+.32*dot(vColor,vec3(.24,.54,.22));
+      vColor=mix(vColor,ambient*vec3(.85,.914,.99),weatherSurface.y*.86);
+    }
   #endif
   vec4 mv=viewMatrix*vec4(p,1.);
   vDist=max(0.,-mv.z);
@@ -151,6 +156,7 @@ void main(){
 `
 
 const frag = /*glsl*/`
+uniform vec4 weatherSurface;
 varying vec3 vAtmosphere;
 uniform sampler2D uAtlas;
 varying vec2 vUv;
@@ -195,7 +201,12 @@ void main(){
           }
         }
       #endif
-      outColor=rgb*vColor;
+      if(weatherSurface.y>0.){
+        float dust=mix(.31+.69*smoothstep(.113,.76,vUv.y),.85,vFx.w);
+        float green=smoothstep(-.094,.16,rgb.g-rgb.b);
+        rgb=mix(rgb,vec3(.815,.929,1.)*(.70+.37*rgb.g),weatherSurface.y*dust*(.47+.46*green));
+      }
+      outColor=rgb*vColor*(1.-weatherSurface.x*.054);
     gl_FragColor=vec4(pow(max(vec3(.0),outColor),vec3(2.2))+vAtmosphere,1.);
   #include <colorspace_fragment>
 }

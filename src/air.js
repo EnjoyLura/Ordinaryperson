@@ -15,6 +15,14 @@ vec4 airPath(vec3 direction,float range,float altitude){
   color=mix(color,mix(vec3(.256,.171,.296),vec3(.821,.474,.273),haze),.78*climate.z);
   color+=pow(max(.0,dot(direction,uSun)),5.)*vec3(.243,.206,.15)*keyLight;
   amount=1.-pow(1.-amount,1.+climate.z*.406+climate.w*.141);
+  if(weatherFront.y>0.){
+    vec3 mist=vec3(.443,.556,.667)*skyFill;
+    mist+=vec3(.135,.049,.024)*climate.z*haze;
+    color=mix(color,mist,weatherFront.y*.81);
+    float rain=weatherFront.z,snow=weatherFront.w;
+    float veil=(.000071*weatherFront.y+.000266*rain+.000219*snow)*max(0.,range-36.);
+    amount=1.-(1.-amount)*exp(-veil);
+  }
   return vec4(color,max(amount,smoothstep(6900.,13200.,range)));
 }
 vec3 atmosphere(vec3 base,vec3 point){

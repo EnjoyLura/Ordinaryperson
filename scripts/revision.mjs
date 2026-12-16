@@ -41,7 +41,7 @@ async function mouse(){
  await shot('orbit')
  await page.keyboard.down('Shift')
  await pause(184);await shot('pressure')
- await page.waitForFunction(()=>+document.querySelector('#velocity').innerText>131)
+ await page.waitForFunction(()=>+document.querySelector('#velocity').innerText>91)
  assert.equal(await compass(),initial)
  await page.mouse.up({button:'right'});await pause(945)
  assert.equal(await compass(),initial)

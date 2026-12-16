@@ -17,9 +17,14 @@
    <span><strong id="loc">归云川</strong><small><i></i>山河志　<b id="score">1 / 8</b></small></span>
  </button>
  <div id="compass"><div id="ticks"></div><em></em></div>
- <button id="clock" data-act="hours" title="天时  Y　切换时刻  G" aria-label="调整天时">
+ <div id="skyControls">
+ <button id="clock" data-act="hours" title="天时  Y　切换时辰  G" aria-label="调整天时" aria-keyshortcuts="Y G">
    <i id="skyIcon" data-icon="sun"></i><span id="shichen">未时</span><b id="hour">14:10</b>
  </button>
+ <button id="weather" data-act="weather" title="切换天气  N" aria-label="切换天气" aria-keyshortcuts="N">
+   <i id="weatherIcon"></i><span id="weatherName">晴天</span>
+ </button>
+ </div>
  <div id="arrival" role="status" aria-live="polite" hidden>
    <div class="arrivingName"><span></span><strong id="zoneName"></strong><span></span></div>
    <div class="verse"><i></i><small id="verse"></small><i></i></div>
@@ -27,6 +32,7 @@
  <div class="actions">
   <button title="山河图  M" aria-label="山河图" data-act="map"><i data-icon="map"></i></button>
   <button title="留影  P" aria-label="留影" data-act="photo"><i data-icon="camera"></i></button>
+  <button id="record" data-act="record" title="开始录屏  F9" aria-label="开始录屏" aria-keyshortcuts="F9"><i data-icon="video"></i></button>
   <button title="声音  K" aria-label="声音" data-act="audio"><i id="sound" data-icon="sound"></i></button>
   <button title="设置与操作  Esc" aria-label="设置与操作" data-act="menu"><i data-icon="gear"></i></button>
  </div>
@@ -52,7 +58,7 @@
  <button data-hold="Space" aria-label="上升">升</button><button data-hold="KeyC" aria-label="下降">降</button><button data-hold="Boost" aria-label="冲刺">冲</button></div>
  <span id="auto" hidden>乘风前行　R</span>
 </main>
-<section id="cinema" hidden><div></div><div id="filmbar"><b></b><span>御风同行</span><small id="time"></small><button data-act="pause" id="pause">暂停</button><button data-act="take">接管飞行</button></div></section>
+<section id="cinema" hidden><div></div><div id="filmbar"><b></b><span>御风同行</span><small id="time"></small><button data-act="record" id="filmRecord" aria-label="开始录屏" title="录屏  F9"><i data-icon="video"></i></button><button data-act="pause" id="pause">暂停</button><button data-act="take">接管飞行</button></div></section>
 <section id="photo" hidden><div class="photoFrame"></div><div class="tools"><b>留影</b><span>拖动环视　滚轮变焦</span><button id="portrait" title="人像 / 全景　Q" data-act="portrait">人像</button><button data-act="model">显隐角色</button><button data-act="save">保存画面</button><button data-act="back">返回</button></div></section>
 <section id="panel" hidden>
  <article id="map" hidden>
@@ -66,10 +72,14 @@
  <article id="hours" hidden aria-label="天时">
    <header>
     <div class="hourSeal"><i id="disk" data-icon="sun"></i><strong id="timeOfDay">未时</strong><b id="dial">14:10</b></div>
-    <button data-act="look" id="look" title="将视角转向太阳或月亮">望日</button>
+    <div class="sights">
+     <button data-act="rainbow" id="rainbow" title="转向雨后彩虹" hidden>观虹</button>
+     <button data-act="look" id="look" title="将视角转向太阳或月亮">望日</button>
+    </div>
    </header>
    <div class="spectrum"><input type="range" id="scrub" min="0" max="1439" step="1" value="850" aria-label="一天中的时刻"></div>
    <div id="moments"></div>
+   <div id="weatherChoices" role="group" aria-label="选择天气"></div>
    <footer>
     <button id="flow" data-act="flow"><i></i><span id="passTime">昼夜流转</span></button>
     <button id="rate" data-act="rate" title="调整时间流速">一昼夜 30 分钟</button>
@@ -82,6 +92,8 @@
   <div id="controls"></div>
   <div class="settings">
    <div><span>画质</span><button data-act="quality" id="quality"></button></div>
+   <div><span>录屏上限</span><button data-act="captureQuality" id="captureQuality" title="不放大原始游戏画面，下一段录屏生效"></button></div>
+   <div id="lastClip" hidden><span>最近录屏</span><a id="downloadClip" download>再次保存</a></div>
    <div id="locksetting"><span>自动锁定鼠标</span><button data-act="lock" id="lock"></button></div>
    <div><span>天时</span><button data-act="hours" id="setHours"></button></div>
    <div><span>镜头震动</span><button data-act="shake" id="shake"></button></div>
@@ -96,6 +108,10 @@
  </article>
  <button class="close" data-act="back" aria-label="关闭">×</button>
 </section>
+<button id="recordTimer" data-act="record" title="结束录屏并保存  F9" aria-label="结束录屏并保存" hidden>
+  <i></i><b>00:00</b><span>停止</span>
+</button>
+<div id="clipNote" role="status" aria-live="polite" hidden><span></span><a hidden download>再次保存</a></div>
 <div id="message" role="status"></div>
 <section id="splash"><label>风　起　山　河</label><h1>剑游</h1><span class="rule"></span><p id="load">正在铺展山河</p></section>
 <script>/*META*/</script>

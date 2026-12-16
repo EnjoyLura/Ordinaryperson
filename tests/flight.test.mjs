@@ -39,7 +39,8 @@ test('Full cinematic at 60Hz, then immediate movement',()=>{
  }
  assert(Math.abs(f.film-60)<.001)
  f.stop();const last=f.p.clone();tick(f,120,'Space')
- assert(f.p.y>last.y+80)
+ assert(f.p.y>last.y+75&&f.p.y<last.y+81)
+ assert(Math.abs(f.speed-42)<.01)
 })
 test('Boost clears hills in both modes and permits braking',()=>{
  for(const light of [false,true]){
@@ -49,7 +50,7 @@ test('Boost clears hills in both modes and permits braking',()=>{
      tick(f,1,'KeyW','ShiftLeft')
      assert(f.p.y>world.ground(f.p.x,f.p.z))
    }
-   const maxSpeed=.70*(light?197:152)
+   const maxSpeed=.49*(light?197:152)
    // Blocking descent at ground level leaves the horizontal component intact.
    assert(Math.abs(Math.hypot(f.v.x,f.v.z)-maxSpeed*Math.cos(f.pitch+.158))<.01)
    f.pitch=-.158

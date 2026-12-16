@@ -25,12 +25,15 @@ export function sunPath(t,v=new Vector3()){
 export function createDaylight(){
  const sunward=new Vector3(),moonward=new Vector3(),direct=new Vector3()
  const key=new Vector3(),fill=new Vector3(),local=new Vector3()
- const climate=new Vector4(),meridian=new Vector3()
- const uniforms=Object.fromEntries(Object.entries({sunward,moonward,keyLight:key,skyFill:fill,surfaceLight:local,uSun:direct,climate,meridian}).map(([name,value])=>[name,{value}]))
+ const weatherSurface=new Vector4(),weatherFront=new Vector4(),climate=new Vector4(),meridian=new Vector3()
+ const uniforms=Object.fromEntries(Object.entries({sunward,moonward,keyLight:key,skyFill:fill,surfaceLight:local,uSun:direct,climate,meridian,weatherFront,weatherSurface}).map(([name,value])=>[name,{value}]))
  const a=new Vector3(),b=new Vector3()
  let hour=NaN
- function update(t){
-   if(t===hour)return
+ function update(t,sky){
+   const cover=sky?.cover||0,shade=sky?.shade||0,rain=sky?.rain||0,snow=sky?.snow||0
+   weatherSurface.set(sky?.wet||0,sky?.frost||0,sky?.wind||0,sky?.time||0)
+   if(t===hour&&cover===weatherFront.x&&shade===weatherFront.y&&rain===weatherFront.z&&snow===weatherFront.w)return
+   weatherFront.set(cover,shade,rain,snow)
    hour=t
    sunPath(t,sunward)
    const h=sunward.y
@@ -61,6 +64,13 @@ export function createDaylight(){
    fill.lerp(b.set(.863,.744,.736),ease(-.091,.13,h)).lerp(a.set(1.,1.,1.),high)
    fill.addScaledVector(a.set(.058,.033,-.023),afterglow*evening)
    fill.addScaledVector(a.set(-.036,.032,.079),afterglow*(1-evening))
+   if(shade){
+     // Clouds scatter the key into a cooler skylight. Leave night dark
+     // and bring back a brighter diffuse lobe under falling snow.
+     key.multiplyScalar((1-.93*shade)*(1-.46*rain))
+     fill.multiply(a.set(1-.175*shade-.135*rain,1-.105*shade-.09*rain,1-.044*shade-.046*rain))
+     fill.addScaledVector(b.set(.105,.133,.161),snow*daylight)
+   }
    local.copy(fill).multiplyScalar(.57).addScaledVector(key,.43)
  }
  update(startHour)
@@ -72,6 +82,6 @@ export const solarUniforms=/*glsl*/`
 #define JIANYOU_SUN
 uniform vec3 uSun,sunward,moonward;
 uniform vec3 keyLight,skyFill,surfaceLight,meridian;
-uniform vec4 climate;
+uniform vec4 climate,weatherFront,weatherSurface;
 #endif
 `

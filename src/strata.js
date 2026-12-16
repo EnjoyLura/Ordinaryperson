@@ -94,7 +94,9 @@ void main(){
   float moss=smoothstep(.67,1.17,n.y+det.r*.24+f*.161+low*.51-.27+gritty.y*.39)*.65;
   float snow=smoothstep(760.,1100.,p.y-(1.-n.y)*411.+grey*126.);
   base=mix(base,vec3(.246,.393,.184)*(.84+grey*.66),moss*smoothstep(1.,17.,p.y)*(1.-snow));
+  if(weatherSurface.y>0.)snow=max(snow,weatherSurface.y*smoothstep(.42,.93,n.y+.14*(det.r-.4))*.94);
   base=mix(base,vec3(.835,.918,1.),snow);
+  base*=1.-.151*weatherSurface.x*(1.-snow);
   base*=.61+.39*smoothstep(.031,.49,p.y);
   n=normalize(n+vec3(gritty.x,.0,gritty.y)*.51);
   float light=max(0.,dot(n,uSun))*occ.r*occ.g*sunVisibility(p);

@@ -56,6 +56,7 @@ void main(){
   // branches. Distant understory in a visible tile often ends up here.
   if(tree.w<.003){gl_Position=vec4(2.,2.,2.,1.);return;}
   float breeze=sin(root.x*.096+root.z*.145-uTime*1.72)*.63+.31*cos(root.z*.29+uTime*2.31);
+  breeze+=weatherSurface.z*(1.41+1.22*breeze);
   float phase=variant.x*6.283185;
   st=uv;
   #ifdef CARD
@@ -217,6 +218,13 @@ void main(){
   }
   luminosity=clamp(luminosity*canopy,.282,1.31);
   vec3 leaf=pigment*pigment*luminosity*luminosity;
+  if(weatherSurface.y>0.){
+    // Match the tint and falloff across the leaf mesh and distant atlas.
+    // Snow catches on the tops of branches and leaves trunks exposed.
+    float rim=smoothstep(.16,.86,n.y*.47+.43*height+.32*value);
+    float dust=weatherSurface.y*rim*(.37+.62*height)*(.80+.17*variation);
+    leaf=mix(leaf,vec3(.824,.916,1.)*(.41+.59*luminosity),dust);
+  }
   vec3 sky=vec3(.306,.431,.596)*(.817+.29*n.y);
   vec3 light=vec3(1.25,1.177,.841)*exposure*lit*lit;
   light+=vec3(.273,.287,.119)*thin*thin*lit*value*exposure;
@@ -230,6 +238,11 @@ void main(){
   vec3 color=leaf*(sky+light)+sheen+skyFill*vec3(.006,.009,.011)*(1.-.67*exposure);
   vec3 stem=vec3(.168,.113,.079)*(.82+.44*value)*(sky*.76+light);
   color=mix(color,stem,bark);
+  if(weatherSurface.x>0.){
+    float damp=weatherSurface.x*contact;
+    color*=1.-damp*.139;
+    color+=damp*vec3(.69,.829,.915)*skyFill*(.026*fresnel+.108*glossy)*max(.0,.289+.71*n.y);
+  }
   gl_FragColor=vec4(mix(color,atmos.rgb,atmos.a),1.);
 }
 `

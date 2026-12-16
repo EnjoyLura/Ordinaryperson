@@ -178,6 +178,12 @@ float body(vec3 p, bool detail){
   f=mix(f,clamp(f,bank-.045,bank+.147),skirt*smoothstep(824.,1039.,p.y));
   vec2 saddle=vec2((along+84.)/242.,side/320.);
   f=min(f,.0062*(1066.-p.y)+.584*dot(saddle,saddle)+.513*(n.g-.47));
+  // Grow a low, broken shelf into a continuous rain deck. Match the
+  // density probe in cloudprofile.js so the wake finds the new cloud.
+  if(weatherFront.x>0.){
+    float sheet=.384+.83*(n.r-.5)+.27*(n.g-.43)-2.54*(h0-.411)*(h0-.411);
+    f=mix(f,max(f,sheet),weatherFront.x);
+  }
   if(f<-.27) return 0.;
   vec4 cell = textureLod(uNoise,p*.00069+n.a*.057,0.);
   f += .338*(cell.g-.486)+.182*(cell.r-.5);
@@ -253,6 +259,12 @@ vec3 cloudColour(float top,float mu,float shadow,float farFog){
   vec3 horizon=mix(vec3(.553,.71,.919),mix(vec3(.666,.385,.517),vec3(.978,.374,.231),evening),warm);
   horizon*=mix(vec3(.247,.217,.385),vec3(1.),smoothstep(-.182,.001,climate.x));
   horizon=mix(horizon,vec3(.053,.112,.217),climate.w);
+  if(weatherFront.y>0.){
+    float grey=dot(lit,vec3(.22,.61,.17));
+    lit=mix(lit,grey*vec3(.83,.952,1.093),weatherFront.y*.44);
+    lit*=1.-weatherFront.z*(.10+.24*(1.-top));
+    horizon=mix(horizon,vec3(.455,.592,.718)*skyFill,weatherFront.y);
+  }
   return mix(lit,horizon+keyLight*.097*mu,farFog*.861);
 }
 vec3 illuminate(vec3 p, float density,float mu,float farFog) {
@@ -302,7 +314,7 @@ vec4 cumulus(vec3 ro,vec3 rd, float farPoint,float xi) {
     float den=wake.x>.001?body(p,true)*wake.x:0.;
     den=max(den,wake.w);
     if(den>.002){
-      float farFog=1.-exp(-d*.000088);
+      float farFog=1.-exp(-d*(.000088+weatherFront.y*(.000035+.000182*weatherFront.z+.000137*weatherFront.w)));
       vec3 color=cloudRim(illuminate(p,den,mu,farFog),wake,den);
       float coverage=1.-exp(-den*stepSize*(.042+.181*wake.z));
       coverage *= mix(smoothstep(0.,85.,d),smoothstep(1.14,4.61,d),smoothstep(.0,.51,wake.z))*(1.-smoothstep(8200.,13800.,d));
@@ -311,6 +323,71 @@ vec4 cumulus(vec3 ro,vec3 rd, float farPoint,float xi) {
     distanceAlong+=stepSize;
   }
   return sum;
+}
+// Distant slanting rain drifts in and out between the ridges. In broken
+// cloud, instead sample the actual projected gaps for shafts of sunlight.
+// Restrict this to the lower air beyond the playable foreground.
+uniform sampler2D cloudShade;
+uniform vec3 cloudOrigin;
+vec4 valleyWeather(vec3 ro,vec3 rd,float endT,float xi){
+  float exposure=weatherFront.y;
+  if(exposure<.001||endT<120.)return vec4(0.);
+  vec2 span=slab(ro.y,rd.y,8.,809.,min(endT,3480.));
+  span.x=max(span.x,120.);
+  if(span.y<=span.x)return vec4(0.);
+  float curtain=weatherFront.z+.53*weatherFront.w;
+  float rays=smoothstep(.045,.24,exposure)*(1.-smoothstep(.26,.58,exposure));
+  rays*=smoothstep(.008,.136,climate.x)*step(.000001,cloudOrigin.z);
+  if(curtain+rays<.001)return vec4(0.);
+  float stride=(span.y-span.x)/12.;
+  vec2 offset=uSun.xz/max(.09,uSun.y);
+  float drops=0.,beams=0.;
+  for(int j=0;j<12;j++){
+    float travel=span.x+stride*(float(j)+mix(.5,xi,.59));
+    vec3 p=ro+rd*travel;
+    float edge=smoothstep(120.,498.,travel)*(1.-smoothstep(2330.,3480.,travel));
+    edge*=smoothstep(8.,106.,p.y)*(1.-smoothstep(581.,809.,p.y));
+    if(curtain>.001){
+      vec2 drift=p.xz+vec2(.18,.068)*p.y-vec2(6.33,2.16)*weatherSurface.w;
+      vec3 cell=vec3(drift*.000269,p.y*.000032);
+      vec4 pattern=textureLod(uNoise,cell,0.);
+      float veil=textureLod(uNoise,cell*3.71+pattern.g*.041,0.).r;
+      drops+=edge*smoothstep(.475,.683,pattern.r*.78+veil*.22);
+    }
+    if(rays>.001){
+      vec2 uv=(p.xz-p.y*offset-cloudOrigin.xy)*cloudOrigin.z+.5;
+      float cloud=textureLod(cloudShade,uv,0.).r;
+      float gap=1.-smoothstep(.064,.43,cloud);
+      float wall=textureLod(uCeiling,p.xz/9216.+.50065,0.).r*2040.;
+      beams+=edge*gap*smoothstep(-4.,38.,p.y-wall);
+    }
+  }
+  float alpha=1.-exp(-drops*stride*curtain*.000209);
+  float forward=max(0.,dot(rd,uSun));
+  float lit=beams*rays*stride*(.000017+.000087*forward*forward);
+  return vec4(skyFill*vec3(.433,.501,.578)*alpha+keyLight*vec3(1.,.921,.772)*lit,alpha);
+}
+// Sunlight returned by droplets after a passing shower. Evaluate the
+// primary bow around the antisolar direction on the same rays (including
+// reflections) as the cloud layer. A short path through rain cannot light
+// the foreground, and a ridge in shadow dims its section of the arc.
+uniform float uBow;
+vec3 afterRain(vec3 ro,vec3 rd,float endT){
+  float axis=-dot(rd,sunward);
+  if(axis<.704||axis>.799||endT<121.)return vec3(0.);
+  vec2 span=slab(ro.y,rd.y,0.,1080.,min(1990.,endT));
+  float path=span.y-span.x;
+  if(path<120.)return vec3(0.);
+  vec3 site=ro+rd*mix(span.x,span.y,.48);
+  float wall=textureLod(uCeiling,site.xz/9216.+.50065,0.).r*2040.;
+  float lit=mix(.35,1.,smoothstep(-75.,81.,site.y-wall));
+  vec3 cell=site*.00034-vec3(.0019,.0,.00071)*weatherSurface.w;
+  float veil=textureLod(uNoise,cell,0.).r;
+  float light=smoothstep(.009,.154,sunward.y)*smoothstep(120.,1240.,path)*lit;
+  // Disperse the outer red caustic through the inner blue-violet edge.
+  vec3 band=(axis-vec3(.7419,.7523,.7634))*vec3(102.,94.,95.);
+  vec3 spectrum=exp(-band*band)+.16*exp(-.2*band*band);
+  return spectrum*(.137+.123*veil)*light*uBow;
 }
 vec4 mountainMist(vec3 ro,vec3 rd,float endT,float xi){
   vec2 span=slab(ro.y,rd.y,45.,687.,min(endT,4100.));
@@ -355,6 +432,11 @@ void main(){
     cloud=rd.y<.0?tower+cloud*(1.-tower.a):cloud+tower*(1.-cloud.a);
   }
   vec4 mist=mountainMist(cameraPosition,rd,farPoint,xi);
+  if(weatherFront.y>0.){
+    vec4 air=valleyWeather(cameraPosition,rd,farPoint,xi);
+    mist+=air*(1.-mist.a);
+  }
+  if(uBow>.0001&&sunward.y>.009)mist.rgb+=afterRain(cameraPosition,rd,farPoint);
   gl_FragColor=rd.y>0.?mist+cloud*(1.-mist.a):cloud+mist*(1.-cloud.a);
 }
 `
@@ -399,7 +481,7 @@ export function createSky(scene,world){
   const light=createDaylight()
   const u={...light.uniforms,uHeight:{value:1080},
     uJitter:{value:jitterMap()},uShift:{value:0}, uCeiling:{value:sunlightCeiling(world)}, uNoise:{value:noiseVolume()}, uTime:{value:0},
-    uQuality:{value:1}, uClip:{value:new T.Vector2()},uDepth:{value:null},
+    uBow:{value:0},uQuality:{value:1}, uClip:{value:new T.Vector2()},uDepth:{value:null},
     uTexel:{value:new T.Vector2()},uLayer:{value:layers[0].texture}
   }
   const projected=new T.WebGLRenderTarget(512,512,{depthBuffer:false,format:T.RGFormat})
@@ -412,11 +494,11 @@ export function createSky(scene,world){
   shade.material.depthTest=false
   const center=new T.Vector3(1e6,1e6,0)
   const prior=new T.Vector3()
-  let drawn=-1e6
+  let drawn=-1e6,cover=-1e6
   scene.userData.cloudShadows=(renderer,camera,quality,t)=>{
     if(!quality){origin.z=0;drawn=-1e6;return}
     const {x,z}=camera.position
-    if(Math.hypot(x-center.x,z-center.y)>1760||Math.abs(t-drawn)>4.6||prior.distanceToSquared(u.uSun.value)>.000072){
+    if(Math.hypot(x-center.x,z-center.y)>1760||Math.abs(t-drawn)>4.6||Math.abs(u.weatherFront.value.x-cover)>.037||prior.distanceToSquared(u.uSun.value)>.000072){
       prior.copy(u.uSun.value)
       shade.material.uniforms.groundHeight.value=scene.userData.relief
       center.set(24*Math.round(x/24),24*Math.round(z/24),1/12288)
@@ -424,18 +506,21 @@ export function createSky(scene,world){
       renderer.autoClear=true
       renderer.setRenderTarget(projected)
       renderer.render(shade,camera)
-      drawn=t
+      drawn=t;cover=u.weatherFront.value.x
     }
     origin.set(center.x+1.65*(t-drawn),center.y-.482*(t-drawn),center.z)
   }
   const sky=pass(u,skyFragment)
   scene.add(sky)
-  const march=pass(u,cloudFragment), resolve=pass(u,resolveFragment,15,true)
+  const march=pass({...u,cloudShade:weather.cloudShade,cloudOrigin:weather.cloudOrigin},cloudFragment), resolve=pass(u,resolveFragment,15,true)
   march.material.depthTest=false
   return {
     light,flow,passes:[shade,march,resolve],
     coverage:layers[0].texture,
-    setHour(hour=startHour,h=1080){light.update(hour);u.uHeight.value=h},
+    setHour(hour=startHour,h=1080,weather){
+      light.update(hour,weather)
+      u.uHeight.value=h;u.uBow.value=weather?.bow||0
+    },
     jitter(frame){u.uShift.value=(frame*.61803398875)%1},
     update(t,dt,camera,quality=1){u.uTime.value=t;u.uQuality.value=quality},
     composite(renderer,camera,target,mirror=false){

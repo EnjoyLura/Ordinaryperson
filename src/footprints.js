@@ -14,14 +14,14 @@ export function footMarks(uniforms){
  uniforms.footprints={value:marks}
  uniforms.tracks={value:0}
  let next=0,journey=-1
- function contact(g,id,t){
+ function contact(g,id,t,frost){
    const arrived=g?.weight>.94&&soles[id*2].w<=.94
    for(let i=0;i<2;i++){
      const p=soles[id*2+i]
      if(!g?.weight){p.w=0;continue}
      const foot=g.feet[i],s=Math.sin(foot.yaw),c=Math.cos(foot.yaw)
      p.set(foot.x+.045*s,foot.y,foot.z-.045*c,g.weight)
-     if(foot.stone||foot.free||foot.y>4&&foot.y<698||g.phase!=='walk')continue
+     if(foot.stone||foot.free||foot.y>4&&foot.y<698&&!(frost>.13)||g.phase!=='walk')continue
      if(!arrived&&(g.steps===last[id]||g.stepSide!==foot.sign))continue
      marks[next].set(foot.x,foot.z,c,s)
      born[next]=t
@@ -34,8 +34,8 @@ export function footMarks(uniforms){
      journey=state?.transit;born.fill(-100);next=0
      for(const p of soles)p.w=0
    }
-   contact(state?.gait,0,t)
-   contact(state?.escort?.active?state.escort.gait:null,1,t)
+   contact(state?.gait,0,t,state?.weather?.frost)
+   contact(state?.escort?.active?state.escort.gait:null,1,t,state?.weather?.frost)
    let count=0
    for(let i=0;i<capacity;i++){
      const w=1-ease(8,14,t-born[i])

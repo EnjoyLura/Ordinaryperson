@@ -21,7 +21,7 @@ export function cloudSampler(volume){
    }
    return tmp
  }
- function lower(x,y,z,t,q){
+ function lower(x,y,z,t,q,cover){
    const h=(y-674)/889
    if(h<-.11||h>1)return 0
    const dx=x-1500,dz=z+2550,west=x-1.65*t,north=z+.482*t
@@ -47,6 +47,10 @@ export function cloudSampler(volume){
    f+=(Math.max(bank-.045,Math.min(bank+.147,f))-f)*skirt*ease(824,1039,y)
    const saddle=((along+84)/242)**2+(side/320)**2
    f=Math.min(f,.0062*(1066-y)+.584*saddle+.513*(g0-.47))
+   if(cover>0){
+     const sheet=.384+.83*(r-.5)+.27*(g0-.43)-2.54*(h0-.411)**2
+     f+=Math.max(0,sheet-f)*cover
+   }
    if(f<-.27)return 0
    const [u,v]=lookup(west*.00069+a*.057,y*.00069+a*.057,north*.00069+a*.057)
    f+=.338*(v-.486)+.182*(u-.5)
@@ -77,5 +81,5 @@ export function cloudSampler(volume){
    if(q&&Math.abs(c)<.177)c+=.048*(lookup(X*.004731+d*.117,y*.004731+d*.117,Z*.004731+d*.117)[1]-.57)
    return ease(.024,.159,c)*ease(0,.19,h)*(1-ease(.666,1,h))
  }
- return (x,y,z,t=0,q=1)=>Math.max(lower(x,y,z,t,q),upper(x,y,z,t,q))
+ return (x,y,z,t=0,q=1,cover=0)=>Math.max(lower(x,y,z,t,q,cover),upper(x,y,z,t,q))
 }

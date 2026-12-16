@@ -27,20 +27,20 @@ const simulate=(world={},model=avatar())=>{
  f.timeFlow=false
  return {f,camera,step,place,surface:footSurface(ground)}
 }
-test('A long hold trims exactly 30% off both flight limits while leaving launch power and cruise alone',()=>{
+test('Manual flight scales the full previous speed profile by 70% while retaining impulse timing',()=>{
  for(const form of [0,.12,.47,.81,1]){
    const old=152+45*form
    const cruise=36+24*form
-   near(flightLimit(form,1,12,1),.7*old)
-   near(flightLimit(form,0,12,0),cruise)
+   near(flightLimit(form,1,12,1),.49*old)
+   near(flightLimit(form,0,12,0),.7*cruise)
    for(const age of [0,.054,.091,.137])for(const force of [.3,1]){
      const before=cruise+.93*(old-cruise)+(114+33*form)*launchPower(age)*force
-     near(flightLimit(form,.93,age,force),before)
+     near(flightLimit(form,.93,age,force),.7*before)
    }
    let last=Infinity
    for(let j=0;j<90;j++){
      const speed=flightLimit(form,1,j/100,1)
-     assert(speed<=last&&speed>=.7*old-1e-7)
+     assert(speed<=last&&speed>=.49*old-1e-7)
      last=speed
    }
  }
@@ -51,19 +51,31 @@ test('A long hold trims exactly 30% off both flight limits while leaving launch 
    for(let i=0;i<rate*3;i++){
      step(1,jet,rate);peak=Math.max(peak,f.speed)
    }
-   near(f.speed,light?137.9:106.4,.02)
+   near(f.speed,light?96.53:74.48,.02)
    near(f.launches,1)
-   assert(peak>(light?305:240))
+   assert(peak>.7*(light?305:240))
    near(f.spirit,79.6,.002)
    step(rate*3,still,rate);near(f.spirit,100)
  }
 })
-test('A short tap followed by forward input keeps the original glide after key release',()=>{
+test('Cruise, automatic forward motion, vertical and diagonal flight share the reduced cap',()=>{
+ for(const light of [false,true])for(const input of [['KeyW'],['KeyA'],['KeyD','Space'],['KeyC'],[],['touch']]){
+   const {f}=simulate()
+   f.light=light;f.jump(-2,['',0,0,900,0,-.158])
+   f.auto=!input.length
+   const keys=new Set(input),stick=input[0]==='touch'?{x:.6,y:.8}:joy
+   for(let i=0;i<240;i++)f.step(1/60,keys,stick)
+   near(f.speed,light?42:25.2,.0001)
+   near(f.v.length(),f.speed)
+   near(f.spirit,100)
+ }
+})
+test('A short tap followed by forward input keeps the scaled glide after key release',()=>{
  for(const light of [false,true]){
    const {f,step}=simulate()
    f.light=light;f.jump(-2,['',0,0,360,0,-.158])
    step(12,run,120)
-   const cruise=light?60:36,extra=light?137:116
+   const cruise=light?42:25.2,extra=.7*(light?137:116)
    let speed=f.speed,boost=f.boost
    for(let i=0;i<72;i++){
      boost*=Math.exp(-6.3/120)

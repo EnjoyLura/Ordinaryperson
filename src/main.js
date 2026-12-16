@@ -7,6 +7,7 @@ import {groundMaps,landscape} from './landscape.js'
 import {createFlora} from './flora.js'
 import {createFlight} from './flight.js'
 import {createTrail,createShock} from './trail.js'
+import {flightRate} from './spirit.js'
 import {initUI} from './ui.js'
 
 const canvas=document.querySelector('#sky'),msg=document.querySelector('#load')
@@ -43,10 +44,14 @@ async function boot(){
    last=now
    const q=input.pref.quality
    if(!input.halt||input.preview||canvas.width!==oldWidth||canvas.height!==oldHeight){
+     // Preview the atmosphere while keeping the rider and time dial still.
+     if(!initial&&(input.preview||f.photo&&!input.halt))f.weather.advance(dt,f.p.y,!f.photo)
+     if(!initial&&input.preview)f.timeShift.advance(f,dt,false)
+     if(!initial&&(!input.halt||input.preview))input.focus(dt)
      if(input.halt||initial)dt=0
      input.pan.tick(dt)
      f.step(dt,input.keys,input.joy)
-     const t=f.clock,speed=Math.min(1,f.speed/96)
+     const t=f.clock,speed=Math.min(1,f.speed/(96*(f.film!==null?1:flightRate)))
      land(t,f.p,f.boost,f.v,f)
      flora.update(t,dt,camera,q)
      cranes.update(t,dt,camera)

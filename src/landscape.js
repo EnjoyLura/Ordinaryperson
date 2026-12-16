@@ -224,6 +224,13 @@ void main(){
   gravel*=mix(vec3(1.),vec3(.719,.788,.821),dampness)*(.917+.29*fleck);
   c=mix(c,gravel,beach);
   float snow=smoothstep(725.,909.,h-(1.-n.y)*786.+(occ.b-.5)*361.+(rc.r-.3)*343.);
+  if(weatherSurface.y>0.){
+    // Build up on ledges and in the meadow first. Preserve the existing
+    // snow lighting, branch shadows and the walkers' compressed tracks.
+    float fresh=smoothstep(.49,.953,n.y)*(.75+.34*rough.g+.116*(occ.b-.54));
+    fresh*=smoothstep(.018,.39,tidemark)*(1.-.51*trees);
+    snow=max(snow,weatherSurface.y*clamp(fresh,.0,.96));
+  }
   c=mix(c,vec3(.96,.99,1.)*(1.01+grain*.19),snow);
   #ifndef OUTCROP
     if(tracks>0&&dist<18.&&max(beach,snow)>.17){
@@ -252,6 +259,11 @@ void main(){
   col+=surfaceLight*vec3(.014,.016,.006)*diff*(1.-face)*sh;
   float spec=pow(max(.0,dot(normalize(sun-normalize(ray)),n)),43.);
   col+=keyLight*vec3(.143,.166,.179)*washed*spec*sh*local*beach;
+  if(weatherSurface.x>0.){
+    float coat=weatherSurface.x*(1.-snow)*smoothstep(.23,.97,n.y);
+    col*=1.-.151*coat;
+    col+=skyFill*coat*(.024+.128*pow(1.-max(.0,dot(n,-normalize(ray))),4.))*(.43+.57*rough.g);
+  }
   col+=c*c*warmStone(wp,n,tm);
   gl_FragColor=vec4(air(col,normalize(ray),dist),1.);
 }

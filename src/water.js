@@ -3,6 +3,7 @@ import {lanternLight} from './lanterns.js'
 import {pressureWave} from './aerodynamics.js'
 import {contact} from './shadows.js'
 import {ease} from './world.js'
+import {rippleImpact} from './rain.js'
 
 // A narrow-band directional spectrum. Store the two quadrature phases of
 // the wave gradient, with mips; unresolved capillary waves average to level.
@@ -265,6 +266,7 @@ vec3 bed(vec2 p,vec2 slope,float depth,vec3 view,float lit){
   float runoff=(.5-soil.b)*.09+.055*(soil.g-.45);
   return body*(.447+.634*lit*lit+runoff+.22*dunes*bankDetail);
 }
+${rippleImpact}
 vec3 reflected(vec3 v,vec3 n,float d,float depth,float lit){
   vec3 r=reflect(-v,n);
   vec3 unperturbed=vec3(-v.x,v.y,-v.z);
@@ -345,6 +347,15 @@ void main(){
   vec3 shock=surge(wp);
   s+=transverse*push*.182+shock.xy*.376+secondNormal;
   s+=off/(length(off)+.1)*exp(-length(off)*.62)*sin(length(off)*6.5-tm*3.6)*.081*(1.-smoothstep(.91,4.8,rider.y));
+  float rings=0.;
+  if(weatherFront.z>0.&&d<52.){
+    vec3 nearDrop=rainRing(p*1.63,weatherSurface.w*1.42);
+    vec3 fineDrop=rainRing(rot*p*2.63+vec2(.81,.63),weatherSurface.w*1.86);
+    vec3 drop=nearDrop+.73*vec3(fineDrop.xy*rot,fineDrop.z);
+    drop*=weatherFront.z*exposedToSky(wp)*(1.-smoothstep(11.,36.,d));
+    s+=drop.xy*.076;
+    rings=drop.z;
+  }
   vec3 n=normalize(vec3(s.x,1.,s.y));
   float cosine=clamp(dot(n,v),.0,1.);
   float fresnel=.024+.875*pow(1.-cosine,4.81)+airborne*.024;
@@ -377,6 +388,7 @@ void main(){
   color+=vec3(.029,.31,.182)*secondLight;
   float nearShade=contactShadow(wp,.000157);
   color*=mix(vec3(.486,.614,.728),vec3(1.),nearShade+.46*(1.-nearShade)*fresnel)*shadow();
+  color+=skyFill*vec3(.078,.099,.122)*rings;
   color+=lampReflection(wp,v,n,tm);
   // The reflected image already contains aerial perspective.
   gl_FragColor=vec4(mix(air(color,-v,d),color,.81*fresnel*reflectionAmount),1.);

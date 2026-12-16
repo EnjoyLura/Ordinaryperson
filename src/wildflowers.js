@@ -152,6 +152,7 @@ void main(){
   vec3 norm=normal;norm.xz=rot*norm.xz;
   float y=max(0.,d.y);
   float bend=.112*sin(dot(root.xz,vec2(.39,.28))-1.97*uTime)+.049*sin(root.z*.76+3.4*uTime+a*.53);
+  bend+=weatherSurface.z*(.283+.993*bend);
   d.xz+=vec2(.94,.48)*bend*y*y*1.44;
   vec3 gust=partGrass(root.xyz,4);
   vec3 wave=surge(root.xyz);
@@ -197,6 +198,11 @@ void main(){
   float cover=texture2D(treeCover,(root.xz+4610.)/9216.).r;
   float light=variant.y*sunVisibility(root.xyz)*(1.-cover*.36)*(.22+.78*contactShadow(p,.00014));
   float glow=.43+.64*scatter;
+  albedo*=1.-.076*weatherSurface.x;
+  if(weatherSurface.y>0.){
+    float cap=smoothstep(.09,.77,abs(N.y))*(1.-.41*cover)*smoothstep(.019,.28,y);
+    albedo=mix(albedo,vec3(.804,.903,1.),weatherSurface.y*cap*(flowerHead?.49:.92));
+  }
   vec3 illum=skyFill*vec3(.256,.314,.464)+keyLight*light*glow*vec3(1.27,1.146,.816);
   pigment=albedo*petal.y*mix(petal.y,1.,.46*(1.-step(.5,petal.x)))*illum*(.91+.19*variant.x)*(1.-gust*.16)*(1.-.13*touch.z);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);

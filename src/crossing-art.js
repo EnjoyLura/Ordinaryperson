@@ -101,11 +101,21 @@ void main(){
     float grain=texture2D(cliff,vec2(.46*dot(p.xz,vec2(.93,1.17)),.073*p.y)).r;
     c*=.842+.41*grain;
   }
+  if(weatherSurface.y>0.&&kind<2.5){
+    float powder=smoothstep(.36,.93,n.y)*smoothstep(.6,3.62,wp.y);
+    c=mix(c,vec3(.745,.846,.937),weatherSurface.y*powder*.81);
+  }
   float bounce=.41+.59*smoothstep(-.9,.38,n.y);
   vec3 ambient=vec3(.321,.435,.606)*bounce+vec3(.106,.122,.13);
   vec3 diffuse=max(0.,dot(sun,n))*vec3(1.265,1.12,.937)*key;
   float shine=pow(max(dot(n,normalize(view+sun)),0.),31.)*key;
   vec3 finalColor=c*(ambient*skyFill+diffuse*keyLight)+keyLight*shine*mix(vec3(.17),vec3(.046),stone);
+  if(weatherSurface.x>0.){
+    float wet=weatherSurface.x*max(0.,n.y);
+    float rim=1.-clamp(dot(n,view),.0,1.);
+    finalColor*=1.-.217*wet;
+    finalColor+=skyFill*wet*(.014+.139*rim*rim*rim);
+  }
   finalColor+=c*warmStone(wp,n,tm);
   finalColor*=bootShade(wp);
   if(kind>2.5&&kind<3.5)finalColor+=c*(1.18+2.173*lampPower(tm));

@@ -64,6 +64,7 @@ void main(){
   float sway=.103*wave+.053*sin(xy.y*.76+3.4*uTime+.53*rotation);
   float level=textureLod(relief,(xy+4610.)/9216.,0.).r;
   vec3 p=vec3(xy.x,level+y*(.39+.61*growth)-.13*(1.-growth),xy.y);
+  sway+=weatherSurface.z*(.22+.89*sway);
   p.xz+=vec2(.92,.45)*y*(sway+.07+field.w*.14);
   if(dist<43.&&(meadowArea.w>.0||uWake[0].w>.01||escortGust>.0||surgeOrigin.w<1.28)){
     vec4 touch=stemContact(xy);
@@ -76,6 +77,11 @@ void main(){
   float light=field.y*sunVisibility(root.xyz)*(1.-cover*.46)*(.27+.73*contactShadow(p,.00014));
   float gold=clamp(.48*field.z+.26*field.w+.29*tint.y,.0,1.);
   vec3 leaf=mix(vec3(.024,.104,.015),vec3(.383,.499,.066),gold);
+  leaf*=1.-.12*weatherSurface.x;
+  if(weatherSurface.y>0.){
+    float tip=smoothstep(.16,.93,tint.x+.19*field.w+.10*gold);
+    leaf=mix(leaf,vec3(.761,.856,.941),weatherSurface.y*tip*(1.-.59*cover)*.92);
+  }
   vec3 illum=skyFill*vec3(.32,.372,.444)+keyLight*light*vec3(.838,.761,.649);
   float edge=dot(vec2(cos(rotation),sin(rotation)),uSun.xz);
   float folded=smoothstep(.14,1.24,tint.x)*(.88+.18*edge+.18*tint.y);

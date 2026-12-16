@@ -145,6 +145,22 @@ vec3 upperAir(vec3 rd){
   float intensity=.011*max(.0,halo-.984)+.281*pow(mu,28.)+.78*pow(mu,176.)+1.33*pow(mu,1535.);
   float shines=smoothstep(-.048,.021,climate.x);
   sky+=gold*intensity*shines+vec3(1.,.9,.78)*13.2*disc*shines;
+  if(weatherFront.y>0.){
+    // A cool ceiling catches a broad diffused patch around the sun.
+    // The view above this layer retains the original deep blue sky.
+    float front=weatherFront.y;
+    float bank=textureLod(uNoise,vec3(rd.xz*.27+vec2(uTime*.00074,-uTime*.00021),h*.21),0.).r;
+    vec3 mist=mix(vec3(.458,.568,.695),vec3(.211,.307,.436),smoothstep(.0,.78,h));
+    mist*=skyFill*(.84+.43*bank);
+    mist+=skyFill*(.025+.16*pow(mu,9.))*day;
+    mist+=vec3(.218,.086,.045)*nearSun*sunset;
+    mist*=1.-.22*weatherFront.z;
+    // Match the low sky to aerial extinction through gaps in the ridges.
+    // Keep the zenith dark, with a soft glow just above the distant rain.
+    vec3 rim=vec3(.453,.583,.712)*skyFill+vec3(.135,.049,.024)*sunset*pow(mu,4.);
+    mist=mix(rim,mist,smoothstep(.006,.29,h));
+    sky=mix(sky,mist,smoothstep(.0,.995,front));
+  }
   return sky;
 }
 `

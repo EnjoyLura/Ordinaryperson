@@ -72,7 +72,7 @@ export function setBreak(u,state,day,camera){
  if(!air||state.film!=null){params.set(0,0,0,0);return}
  const sun=day.sunward.value
  const daylight=MathUtils.smoothstep(sun.y,-.007,.096)
- const strength=Math.min(1,daylight*1.45)
+ const strength=Math.min(1,daylight*1.45)*(1-MathUtils.smoothstep(day.weatherFront?.value.y||0,.54,.99))
  params.set(air.inside*(.63+.37*daylight),air.light*strength,air.edge*strength,air.age)
  if(params.y<.001)return
  direction.copy(sun).transformDirection(camera.matrixWorldInverse)

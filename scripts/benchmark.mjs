@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
-const url=process.argv[2]||pathToFileURL('outputs/Jianyou.html').href
+const url=process.argv.find(x=>/^(https?:|file:)/.test(x))||pathToFileURL('outputs/Jianyou.html').href
 const viewport={width:Number(process.env.JIANYOU_WIDTH||3813),height:Number(process.env.JIANYOU_HEIGHT||1850)}
 const offline=url.startsWith('file:')
 const dir='work/benchmark/'+(offline?'file-':'web-')+Date.now()
@@ -72,12 +72,13 @@ try{
  await page.keyboard.press('q')
  await go(1)
  await sample('meadow')
- await sample('flower to lake',3250,true)
+ await sample('flower to lake',4650,true)
  await go(2);await sample('spray',1670,true)
  await go(3);await sample('trees')
  await go(5);await sample('clouds')
  await page.keyboard.press('y')
  await page.locator('[data-moment="2"]').click()
+ await page.waitForFunction(()=>document.querySelector('#clock').getAttribute('aria-busy')==='false',null,{timeout:17500})
  await page.locator('#look').click()
  await page.locator('#hours .done').click()
  await sample('sun')
@@ -89,7 +90,7 @@ try{
  await sample('closing vortex',6000)
  await go(5,'rise')
  await page.keyboard.down('Space')
- await sample('emergence',4480,true)
+ await sample('emergence',6560,true)
  await page.keyboard.up('Space')
  for(const [i,label,mode]of [[1,'paired meadow stroll','slow'],[1,'paired meadow walk','walk'],
    [1,'paired meadow run','run'],[6,'bridge run','run'],[4,'snow tracks','walk']]){
@@ -98,6 +99,23 @@ try{
    await page.keyboard.down('w')
    await sample(label,2570,mode==='run')
    await page.keyboard.up('w')
+ }
+ if(process.argv.includes('--weather')){
+   const settled=()=>page.waitForFunction(()=>!document.querySelector('#weather.changing'),null,{timeout:23000})
+   await go(0)
+   await page.keyboard.press('n');await settled()
+   await sample('cloud cover')
+   await page.keyboard.press('n')
+   await sample('rain arriving',5750)
+   await settled()
+   await go(2)
+   await sample('lake rain')
+   await sample('rain flight',2850,true)
+   await page.keyboard.press('n');await settled()
+   await go(1,'stroll')
+   await sample('snow meadow')
+   await go(3);await sample('snow forest')
+   await go(5);await sample('clear above snow')
  }
  const columns=['intervalMs','speed','altitude']
  writeFileSync(dir+'/perf.json',JSON.stringify({viewport,loadingMs,device,columns,stats,issues}))

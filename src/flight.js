@@ -1,9 +1,11 @@
 import * as T from 'three'
 import {site,bearing,nearby,crossingFloor,vault,openingHeight,blocksView} from './crossing.js'
 import {booms,formation,makeLens} from './direction.js'
-import {flightLimit,launchPower,spiritRules,useSpirit} from './spirit.js'
-import {hoursPerSecond,startHour,wrapHour,sunPath} from './daylight.js'
+import {flightLimit,flightRate,launchPower,spiritRules,useSpirit} from './spirit.js'
+import {startHour,sunPath} from './daylight.js'
+import {createTimeShift} from './timeshift.js'
 import {clamp,ease} from './world.js'
+import {createWeather} from './weather.js'
 import {footTravel,promenade} from './walk.js'
 // name, x, z, altitude above sea (negative entries are relative to terrain), heading, camera pitch
 export const places=[
@@ -39,7 +41,7 @@ export const route=t=>rail.getPoint(clamp(t/60))
 export function createFlight(world,hero,friend,camera){
  const p=V(),v=V(),target=V(),right=V(),ahead=V(),temp=V(),eye=V()
  const lens=makeLens(hero,friend,camera,eye,target,right,ahead)
- const f={p,v,heading:0,pitch:0,look:0,roll:0,boost:0,flight:0,dive:0,hover:0,light:false,auto:false,paired:false,
+ const f={p,v,weather:createWeather(),timeShift:createTimeShift(),heading:0,pitch:0,look:0,roll:0,boost:0,flight:0,dive:0,hover:0,light:false,auto:false,paired:false,
    distanceZoom:1.32,runView:0,rear:0,speed:0,clock:0,hour:startHour,timeFlow:true,timeRate:1,film:null,burst:10,pulse:0,zoom:1.32,takeoff:0,fp:false,photo:null,shake:true,gold:false,
    spirit:spiritRules.capacity,resting:false,rest:0,pressing:false,launches:0,impulse:0,launchPoint:V(),
    skim:0,mark:-1,found:new Set(),spin:0,glide:0,orbitX:0,orbitY:0,watch:false,recenter:false}
@@ -108,7 +110,7 @@ export function createFlight(world,hero,friend,camera){
  }
  function stop(){
    f.film=null;f.auto=false;f.takeoff=0;f.look=f.heading;f.pitch=-.155
-   v.copy(ahead).multiplyScalar(26)
+   v.copy(ahead).multiplyScalar(26*flightRate)
  }
  function swivel(x,y){
    orbitAge=0
@@ -254,7 +256,7 @@ export function createFlight(world,hero,friend,camera){
    // Ease the follow lens independently of the feet. Changing pace
    // or braking hard must not kick the view back and forth.
    f.runView=grounded?damp(f.runView,f.gait.run,6.3,dt):0
-   const sp=clamp(f.speed/96)**.65*airborne
+   const sp=clamp(f.speed/(96*(f.film!==null?1:flightRate)))**.65*airborne
    bodySpeed=f.film!==null?sp:damp(bodySpeed,sp,sp>bodySpeed?13:4.3,dt)
    hero.root.position.copy(p)
    const h=f.hover
@@ -399,9 +401,9 @@ export function createFlight(world,hero,friend,camera){
    camera.fov=fov+(!skew&&camera.aspect<1?12:0);camera.updateProjectionMatrix();camera.updateMatrixWorld()
  }
  function step(dt,keys,joy){
+   f.timeShift.advance(f,dt,!f.photo&&f.film===null)
    if(!f.photo){
      f.clock+=dt
-     if(f.timeFlow&&f.film===null&&dt>0)f.hour=wrapHour(f.hour+dt*hoursPerSecond*f.timeRate)
      f.flight=followPose(form,+f.light,8.36,dt)
      f.rear=followPose(lookBack,+(!f.fp&&f.film===null&&keys.has('KeyX')),6.71,dt)
      if(f.film!==null){
@@ -409,7 +411,7 @@ export function createFlight(world,hero,friend,camera){
      }else{
        // Substep quick launches as well as bridge crossings. This keeps
        // consumption, impulse and the low-pass camera independent of FPS.
-       const swift=keys.has('ShiftLeft')||keys.has('ShiftRight')||keys.has('Boost')||f.speed>125
+       const swift=keys.has('ShiftLeft')||keys.has('ShiftRight')||keys.has('Boost')||f.speed>125*flightRate
        const steps=Math.max(1,Math.ceil(dt*(swift?120:60)-.0000001))
        for(let i=0;i<steps;i++){
          f.burst+=dt/steps
@@ -423,10 +425,11 @@ export function createFlight(world,hero,friend,camera){
      const extended=f.film!==null?1:ease(2,16,planar)*ease(-.83,.07,forward/Math.max(.01,planar))
      // Start easing out while there is still forward momentum. The
      // speed drops first, the chest follows, then the tucked knee settles.
-     const lean=f.gait.phase!=='air'?0:(travelling||f.film!==null)?extended:extended*ease(7,126,planar)
+     const lean=f.gait.phase!=='air'?0:(travelling||f.film!==null)?extended:extended*ease(7*flightRate,126*flightRate,planar)
      f.dive=f.flight*followPose(inclination,lean,lean>inclination[0]?14.45:4.53,dt)
      f.hover=clamp(f.flight-f.dive)
    }
+   f.weather.advance(f.photo?0:dt,p.y)
    world.cloudMotion?.advance(f)
    pose(f.clock,f.photo?0:dt)
  }

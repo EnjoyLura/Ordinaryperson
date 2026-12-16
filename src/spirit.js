@@ -35,11 +35,13 @@ export function useSpirit(f,held,dt){
 export function launchPower(age){
  return 1-ease(.064,.434,age)
 }
+// Apply the same change to the entire manual flight curve, including the
+// launch and the handover between forms. The scripted tour uses its rail.
+export const flightRate=.7
 export function flightLimit(light,boost,age,force){
  const cruise=36+24*light
  const previous=152+45*light
- // Only trim the sustained limit. The impulse and the first 137 ms of
- // a paid launch match the old response, even for a partial reserve.
+ // Keep the previous taper between the launch and the lower sustained speed.
  const cut=.30*ease(.137,.434,age)
- return cruise+boost*(previous*(1-cut)-cruise)+(114+33*light)*launchPower(age)*force
+ return flightRate*(cruise+boost*(previous*(1-cut)-cruise)+(114+33*light)*launchPower(age)*force)
 }
