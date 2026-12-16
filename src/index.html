@@ -18,10 +18,10 @@
  </button>
  <div id="compass"><div id="ticks"></div><em></em></div>
  <div id="skyControls">
- <button id="clock" data-act="hours" title="天时  Y　切换时辰  G" aria-label="调整天时" aria-keyshortcuts="Y G">
+ <button id="clock" data-act="next" title="下一时辰  Y / G" aria-label="切换到下一时辰" aria-keyshortcuts="Y G">
    <i id="skyIcon" data-icon="sun"></i><span id="shichen">未时</span><b id="hour">14:10</b>
  </button>
- <button id="weather" data-act="weather" title="切换天气  N" aria-label="切换天气" aria-keyshortcuts="N">
+ <button id="weather" data-act="weather" title="下一种天气  N" aria-label="切换到下一种天气" aria-keyshortcuts="N">
    <i id="weatherIcon"></i><span id="weatherName">晴天</span>
  </button>
  </div>
@@ -95,7 +95,7 @@
    <div><span>录屏上限</span><button data-act="captureQuality" id="captureQuality" title="不放大原始游戏画面，下一段录屏生效"></button></div>
    <div id="lastClip" hidden><span>最近录屏</span><a id="downloadClip" download>再次保存</a></div>
    <div id="locksetting"><span>自动锁定鼠标</span><button data-act="lock" id="lock"></button></div>
-   <div><span>天时</span><button data-act="hours" id="setHours"></button></div>
+   <div><span>天时与天气</span><button data-act="hours" id="setHours" aria-label="手动调整天时与天气"></button></div>
    <div><span>镜头震动</span><button data-act="shake" id="shake"></button></div>
    <div><span>同行道友</span><button data-act="friend" id="friend"></button></div>
    <div><span>视角</span><button data-act="fp" id="fp"></button></div>

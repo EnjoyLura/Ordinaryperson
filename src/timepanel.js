@@ -1,4 +1,4 @@
-import {clockFace,skies,sunPath,timeName,wrapHour} from './daylight.js'
+import {clockFace,nextHour,skies,sunPath,timeName,wrapHour} from './daylight.js'
 import {icon} from './icons.js'
 
 const $=name=>document.getElementById(name)
@@ -33,6 +33,10 @@ export function timePanel(f,pref,save){
    const name=timeName(now/60),text=clockFace(f.hour)
    $('shichen').textContent=name
    $('hour').textContent=text
+   const next=nextHour(shift.target??f.hour)
+   const label=skies.find(([h])=>h===next)[1]+' '+clockFace(next)
+   $('clock').title='下一时辰 · '+label+'  Y / G'
+   $('clock').setAttribute('aria-label',name+' '+text+'，切换到'+label)
    const h=altitude
    const symbol=h<-.052?'moon':h<.19?'dawn':'sun'
    if(symbol!==body){

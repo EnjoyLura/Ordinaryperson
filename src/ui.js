@@ -16,8 +16,8 @@ const $=id=>document.getElementById(id)
 const storage='jianyou-sky-1'
 const hide=(id,b)=>{const el=$(id);if(el.hidden!==b)el.hidden=b}
 const write=(id,s)=>{if($(id).textContent!==String(s))$(id).textContent=s}
-const touchHints=[['移动','左侧摇杆'],['转向俯仰','单指拖动空白处'],['保持航向环视','双指同向拖动'],['镜头远近','双指捏合或张开'],['落地 / 起飞','轻点落 / 飞'],['上升 / 下降','按住升 / 降'],['切换慢走','落地后轻点慢'],['冲刺 / 奔跑','按住冲 / 跑'],['御剑 / 遁光','轻点形态图标'],['直身悬浮','遁光时松开摇杆'],['天时 / 天气','轻点时辰或天气'],['录屏 / 保存','轻点录像图标'],['山河图','轻点地名'],['留影 / 人像','轻点相机后选人像']]
-const hints=[['前后左右','W A S D'],['转向俯仰','移动鼠标 / 方向键'],['环视 / 回望','右键拖动 / 按住 X'],['上升 / 下降','空格 / C'],['落地 / 起飞','Z / 空格'],['切换慢走','落地后按 Ctrl'],['冲刺 / 奔跑','按住 Shift'],['御剑 / 遁光','Q'],['自动前行 / 同行','R / E'],['山河图 / 伴飞','M / T'],['镜头远近 / 视角','滚轮 / V'],['留影 / 隐藏界面','P / H'],['留影时切换人像','Q'],['声音 / 全屏','K / F'],['天时 / 切换时辰','Y / G'],['切换天气','N'],['录屏 / 保存','F9'],['锁定 / 释放鼠标','单击 / Esc　切换 L']]
+const touchHints=[['移动','左侧摇杆'],['转向俯仰','单指拖动空白处'],['保持航向环视','双指同向拖动'],['镜头远近','双指捏合或张开'],['落地 / 起飞','轻点落 / 飞'],['上升 / 下降','按住升 / 降'],['切换慢走','落地后轻点慢'],['冲刺 / 奔跑','按住冲 / 跑'],['御剑 / 遁光','轻点形态图标'],['直身悬浮','遁光时松开摇杆'],['下一时辰 / 天气','轻点时钟 / 天气'],['录屏 / 保存','轻点录像图标'],['山河图','轻点地名'],['留影 / 人像','轻点相机后选人像']]
+const hints=[['前后左右','W A S D'],['转向俯仰','移动鼠标 / 方向键'],['环视 / 回望','右键拖动 / 按住 X'],['上升 / 下降','空格 / C'],['落地 / 起飞','Z / 空格'],['切换慢走','落地后按 Ctrl'],['冲刺 / 奔跑','按住 Shift'],['御剑 / 遁光','Q'],['自动前行 / 同行','R / E'],['山河图 / 伴飞','M / T'],['镜头远近 / 视角','滚轮 / V'],['留影 / 隐藏界面','P / H'],['留影时切换人像','Q'],['声音 / 全屏','K / F'],['下一时辰','Y 或 G'],['下一种天气','N'],['录屏 / 保存','F9'],['锁定 / 释放鼠标','单击 / Esc　切换 L']]
 export function initUI(world,f,canvas,resize){
  let pref={autoLock:true,music:true,shake:true,volume:63,muted:false,quality:matchMedia('(pointer:coarse)').matches?0:1,visits:[0],paired:false}
  try{Object.assign(pref,JSON.parse(localStorage.getItem(storage)))}catch{}
@@ -93,7 +93,9 @@ export function initUI(world,f,canvas,resize){
      const {name,icon:key}=weathers[sky.index]
      $('weatherIcon').innerHTML=icon(key)
      write('weatherName',name)
-     $('weather').setAttribute('aria-label','天气 · '+name+'，切换天气')
+     const next=weathers[(sky.index+1)%weathers.length].name
+     $('weather').title='下一种天气 · '+next+'  N'
+     $('weather').setAttribute('aria-label','当前天气为'+name+'，切换到'+next)
      for(const btn of choices.children)btn.setAttribute('aria-pressed',String(+btn.dataset.weather===sky.index))
    }
    const amount=Math.round(sky.progress*100)
@@ -228,7 +230,7 @@ export function initUI(world,f,canvas,resize){
      if(sky.choose(index===undefined?undefined:+index)){
        pref.weather=sky.index
        showWeather();save()
-       if(!button&&!panel&&!hidden&&f.film===null&&!f.photo)toast('天色渐变　·　'+weathers[sky.index].name,1460)
+       if(index===undefined&&!panel&&!hidden&&f.film===null&&!f.photo)toast('天色渐变　·　'+weathers[sky.index].name,1460)
      }
      return
    }
@@ -365,7 +367,7 @@ export function initUI(world,f,canvas,resize){
    if(el){el.blur();if(el.dataset.act)action(el.dataset.act,el);if(el.dataset.index!==undefined)select(+el.dataset.index)}
    if(ev.target===$('panel'))action('back')
  })
- const actions={F9:'record',KeyN:'weather',KeyZ:'land',KeyY:'hours',KeyG:'next',KeyT:'tour',KeyM:'map',Escape:'back',KeyP:'photo',KeyF:'full',KeyK:'audio',KeyR:'auto',KeyE:'friend',KeyQ:'mode',KeyV:'fp',KeyH:'hide',KeyB:'pause'}
+ const actions={F9:'record',KeyN:'weather',KeyZ:'land',KeyY:'next',KeyG:'next',KeyT:'tour',KeyM:'map',Escape:'back',KeyP:'photo',KeyF:'full',KeyK:'audio',KeyR:'auto',KeyE:'friend',KeyQ:'mode',KeyV:'fp',KeyH:'hide',KeyB:'pause'}
  const moves='KeyW KeyS KeyA KeyD Space ShiftLeft ShiftRight ControlLeft ControlRight KeyC KeyX ArrowUp ArrowDown ArrowLeft ArrowRight'.split(' ')
  window.addEventListener('keydown',e=>{
    const k=e.code
@@ -381,8 +383,11 @@ export function initUI(world,f,canvas,resize){
    e.preventDefault();if(e.repeat)return
    sound.start()
    if(k==='F9'){action('record');return}
-   if((k==='KeyN'||k==='KeyG')&&(!panel||panel==='hours')){action(actions[k]);return}
-   if(panel&&!['Escape','KeyM','KeyK','KeyY'].includes(k))return
+   if(actions[k]==='next'||actions[k]==='weather'){
+     if(!panel||panel==='hours')action(actions[k])
+     return
+   }
+   if(panel&&!['Escape','KeyM','KeyK'].includes(k))return
    if(f.photo){
      if(k==='Enter')action('save')
      if(['KeyP','KeyH','KeyK','Escape','KeyF','KeyM'].includes(k))action(actions[k])

@@ -88,7 +88,7 @@ async function desktop(){
  await press('r');await speed(0,0)
  await press('v');await pause(400);await shot('eyes');await press('v')
  await press('p');await press('q');await pause(450);await shot('portrait');await press('p')
- await press('y')
+ await press('Escape');await page.locator('#setHours').click()
  await page.locator('[data-moment="2"]').click()
  await page.waitForFunction(()=>document.querySelector('#clock').getAttribute('aria-busy')==='false',null,{timeout:17500})
  await page.locator('#look').click()

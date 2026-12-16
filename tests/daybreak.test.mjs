@@ -28,6 +28,11 @@ test('Clock wraps at midnight and light, clouds and the sky use the same diurnal
  assert.equal(timeName(23.3),'子时')
  assert.equal(timeName(11.1),'午时')
  assert.equal(nextHour(23.25),skies[0][0])
+ for(const [hour]of skies){
+   const displayed=Math.round(hour*60)
+   assert.equal(nextHour((displayed-1)/60),hour)
+   assert.equal(nextHour(displayed/60),nextHour(hour))
+ }
  assert(Math.abs(24/hoursPerSecond-1800)<1e-9)
  for(let i=0;i<skies.length;i++)assert.equal(nextHour(skies[i][0]),skies[(i+1)%skies.length][0])
  const sky=createDaylight()

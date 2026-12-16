@@ -14,7 +14,9 @@ export function clockFace(t){
 }
 export const timeName=t=>['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'][Math.floor(wrapHour(t+1)/2)]+'时'
 export function nextHour(t){
- return (skies.find(([h])=>h>wrapHour(t)+.049)||skies[0])[0]
+ // Compare the displayed minute, so a nearby preset isn't skipped.
+ const minute=Math.round(wrapHour(t)*60)
+ return (skies.find(([h])=>Math.round(h*60)>minute)||skies[0])[0]
 }
 // Coordinates use x east and -z north. The orbital plane keeps the
 // afternoon sun near the baked light direction of the original valley.

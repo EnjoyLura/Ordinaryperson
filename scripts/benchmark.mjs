@@ -76,7 +76,7 @@ try{
  await go(2);await sample('spray',1670,true)
  await go(3);await sample('trees')
  await go(5);await sample('clouds')
- await page.keyboard.press('y')
+ await page.keyboard.press('Escape');await page.locator('#setHours').click()
  await page.locator('[data-moment="2"]').click()
  await page.waitForFunction(()=>document.querySelector('#clock').getAttribute('aria-busy')==='false',null,{timeout:17500})
  await page.locator('#look').click()
